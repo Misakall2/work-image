@@ -1,0 +1,52 @@
+name: Bug / 缺陷回归任务
+description: 记录可复现的缺陷、边界违规或 CI 失败，用于创建独立修复分支
+title: "[Bug] <模块>: <简短现象描述>"
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 缺陷现象与复现步骤
+      description: 说明复现条件、实际结果与预期结果（可附相关错误码、requestId 或日志摘要，严禁粘贴凭据）。
+    validations:
+      required: true
+  - type: textarea
+    id: allowed_scope
+    attributes:
+      label: 允许修改范围
+      description: 明确本次修复允许改动的目录、文件及测试位置。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收条件（Given / When / Then）
+      description: 明确修复后的预期行为及必须新增的回归测试。
+      placeholder: |
+        - [ ] Given ... When ... Then ...
+        - [ ] 已新增自动化回归测试并稳定通过
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: 必须运行的检查命令
+      description: 列出提交 PR 前必须执行并贴出结果的命令。
+      placeholder: |
+        - git status -sb
+        - pnpm lint
+        - pnpm typecheck
+        - 相关单元/集成/E2E 回归测试
+    validations:
+      required: true
+  - type: textarea
+    id: forbidden
+    attributes:
+      label: 禁止事项
+      value: |
+        - 不通过删除或弱化既有测试来规避报错。
+        - 不顺手扩大修改范围到无关模块。
+        - 不重写已推送的历史 migration 或强制推送共享分支。
+        - 不在日志、PR 或代码里泄露凭据和敏感正文。
+    validations:
+      required: true

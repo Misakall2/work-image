@@ -1,0 +1,74 @@
+name: Feature / AI 任务包
+description: 创建一个边界清晰的开发或工程基线任务包（对应开发计划中的单个子任务）
+title: "[P1X-00] <简短任务标题>"
+labels: ["feature"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标
+      description: 用一句话说明完成后用户或系统能做什么。
+    validations:
+      required: true
+  - type: textarea
+    id: must_read
+    attributes:
+      label: 必须读取的文档与代码
+      description: 列出开始前必须核对的 PRD、技术方案、ADR、Schema 或测试路径。
+      placeholder: |
+        - 详细开发实施计划.md 第 X 节
+        - 技术架构-数据库设计与开发计划.md 第 X 节
+        - 装修账号内容工作台-产品需求文档.md 第 X 节
+    validations:
+      required: true
+  - type: textarea
+    id: allowed_scope
+    attributes:
+      label: 允许修改范围
+      description: 严格限定允许新增或修改的目录与文件边界。
+      placeholder: |
+        - packages/shared/src/...
+        - apps/api/src/...
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: 业务规则与技术约束
+      description: 列出状态流转、权限、错误码、幂等键、安全或降级边界。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收条件（Given / When / Then）
+      description: 使用可验证的检查项描述完成标准。
+      placeholder: |
+        - [ ] Given ... When ... Then ...
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: 必须运行的检查命令
+      description: 列出提交 PR 前必须执行并汇报结果的命令。
+      placeholder: |
+        - git status -sb
+        - pnpm lint
+        - pnpm typecheck
+        - pnpm test
+    validations:
+      required: true
+  - type: textarea
+    id: forbidden
+    attributes:
+      label: 禁止事项
+      description: 明确本任务禁止触碰的模块、规则或危险操作。
+      value: |
+        - 不修改允许范围以外的无关模块。
+        - 不删除失败测试来让 CI 通过。
+        - 不修改或删除已推送的 migration 历史文件。
+        - 不提交真实凭据、环境变量或生产数据。
+        - 不直接推送或强制推送 main / develop。
+    validations:
+      required: true
