@@ -39,7 +39,8 @@
 │   ├── shared/         # 共享 Zod 契约、错误码、OpenAPI 源、纯函数算法（日龄/推荐/5% 查重）
 │   └── db/             # Drizzle ORM Schema、顺序 SQL 迁移文件与数据库测试辅助
 ├── docs/
-│   └── adr/            # 架构决策记录（Architecture Decision Records）
+│   ├── adr/            # 架构决策记录（Architecture Decision Records）
+│   └── reports/        # AI 任务执行报告归档（按 <任务编号>-report.md 随 PR 提交）
 ├── .github/            # Issue / PR 模板与 GitHub Actions CI 工作流
 └── .env.example        # 环境变量模板（仅占位符，严禁写入真实凭据）
 ```

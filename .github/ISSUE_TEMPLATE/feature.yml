@@ -29,6 +29,7 @@ body:
       placeholder: |
         - packages/shared/src/...
         - apps/api/src/...
+        - docs/reports/<任务编号>-report.md
     validations:
       required: true
   - type: textarea

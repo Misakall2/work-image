@@ -149,7 +149,7 @@ jobs:
               if fence_char is not None:
                   errors.append(f"{rel}: unclosed fenced code block")
 
-              check_local_leak = rel in strict_no_local_path or rel.startswith("docs/adr/")
+              check_local_leak = rel in strict_no_local_path or rel.startswith(("docs/adr/", "docs/reports/"))
               for lineno, line in non_code_lines:
                   if check_local_leak and ("file://" in line or "/Users/" in line):
                       errors.append(f"{rel}:{lineno}: contains local absolute path or file:// URI")

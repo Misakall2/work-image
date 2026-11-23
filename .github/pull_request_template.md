@@ -1,6 +1,7 @@
-## 关联 Issue
+## 关联 Issue 与执行报告
 
-Closes #
+- Closes #
+- 执行报告：`docs/reports/<任务编号>-report.md`
 
 ## 目标
 

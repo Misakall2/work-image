@@ -35,7 +35,7 @@
 3. 提交前必须完成：
    - `git status` 与 `git diff` 自检，确认无多余文件与敏感信息；
    - 运行 Issue 指定的全部本地检查与测试命令。
-4. 推送分支并创建 Pull Request（完整填写 `.github/pull_request_template.md`），等待 CI 全部通过及人工审核确认后合并。
+4. 推送分支并创建 Pull Request（完整填写 `.github/pull_request_template.md`，并在 `docs/reports/<任务编号>-report.md` 归档本次任务执行报告），等待 CI 全部通过及人工审核确认后合并。
 5. 合并后删除远程与本地功能分支，并关闭关联 Issue。
 
 ---
