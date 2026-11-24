@@ -99,3 +99,7 @@ All checks were successful
   1. Phase 0 现场实测（真实 `chatgpt2api` 实例、50 账号巡查数据源、零客授权接口、目标手机取稿与 10 篇人工基线）仍待补齐并签阅；
   2. GitHub Free 私有仓库暂不支持 Branch Protection / Rulesets，采用人工审核门禁替代。
 - **回退位置**：如需整体撤销本次基线改动，可基于 `develop @ a90fbda` 恢复或对 PR 合并提交执行 `git revert`。
+
+## 6. 后续模板复核补充
+
+复核 Issue 模板后，发现 Bug 模板的“允许修改范围”缺少执行报告路径提示，已在同一任务分支补充 `docs/reports/<任务编号>-report.md`。Feature 模板原已包含该提示，Issue #1 现已补充具体报告文件路径。

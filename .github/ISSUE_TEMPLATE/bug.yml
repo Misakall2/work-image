@@ -15,6 +15,10 @@ body:
     attributes:
       label: 允许修改范围
       description: 明确本次修复允许改动的目录、文件及测试位置。
+      placeholder: |
+        - apps/... 或 packages/...
+        - 相关测试路径
+        - docs/reports/<任务编号>-report.md
     validations:
       required: true
   - type: textarea
