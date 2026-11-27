@@ -19,6 +19,7 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
+    "openapi:check": "pnpm --filter @work-image/api openapi:check",
     "db:migrate": "pnpm --filter @work-image/db migrate",
     "db:generate": "pnpm --filter @work-image/db generate"
   },
