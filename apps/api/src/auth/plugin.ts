@@ -10,11 +10,11 @@ import {
   RevokeDeviceResponseSchema,
   UuidSchema,
 } from "@work-image/shared";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { AppContractError, createAuthSecurityError } from "../errors.js";
-import { isRequestOriginAllowed, verifyCsrfTokenHash } from "./csrf.js";
+import { AppContractError } from "../errors.js";
+import type { AuthGuards } from "./guards.js";
 import type { LoginRateLimiter } from "./rate-limit.js";
 import type { AuthConfig, AuthService, AuthenticatedSession } from "./service.js";
 
@@ -24,15 +24,19 @@ declare module "fastify" {
   }
 }
 
-const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-
 export interface AuthPluginOptions {
   authService: AuthService | null;
   authConfig: AuthConfig;
+  authGuards: AuthGuards;
   loginRateLimiter: LoginRateLimiter;
 }
 
-function setSessionCookie(reply: FastifyReply, config: AuthConfig, token: string, expiresAt: Date): void {
+function setSessionCookie(
+  reply: FastifyReply,
+  config: AuthConfig,
+  token: string,
+  expiresAt: Date,
+): void {
   reply.setCookie(config.cookieName, token, {
     httpOnly: true,
     secure: config.cookieSecure,
@@ -74,48 +78,8 @@ export function registerAuthModule(app: FastifyInstance, options: AuthPluginOpti
   void app.register(fastifyCookie);
   app.decorateRequest("auth", null);
 
-  function ensureOriginAllowed(request: FastifyRequest): void {
-    if (!MUTATING_METHODS.has(request.method.toUpperCase())) {
-      return;
-    }
-    const origin =
-      typeof request.headers.origin === "string" ? request.headers.origin : undefined;
-    const referer =
-      typeof request.headers.referer === "string" ? request.headers.referer : undefined;
-
-    if (!isRequestOriginAllowed(origin, referer, options.authConfig.allowedOrigins)) {
-      throw createAuthSecurityError({
-        code: "CSRF_INVALID",
-        message: "Origin or Referer header is missing or not allowed",
-        requiresRelogin: false,
-      });
-    }
-  }
-
-  async function requireAuthenticatedSession(request: FastifyRequest): Promise<AuthenticatedSession> {
-    if (!options.authService) {
-      throw new AppContractError(503, "INTERNAL_ERROR", "Database is not configured for authentication");
-    }
-    const rawToken = request.cookies[options.authConfig.cookieName];
-    if (!rawToken) {
-      throw new AppContractError(401, "UNAUTHORIZED", "Authentication required");
-    }
-    const session = await options.authService.authenticateSession(rawToken);
-    request.auth = session;
-    return session;
-  }
-
-  function requireValidCsrfHeader(request: FastifyRequest, session: AuthenticatedSession): void {
-    const headerVal = request.headers["x-csrf-token"];
-    const token = typeof headerVal === "string" ? headerVal : "";
-    if (!verifyCsrfTokenHash(token, session.csrfTokenHash)) {
-      throw createAuthSecurityError({
-        code: "CSRF_INVALID",
-        message: "Missing or invalid X-CSRF-Token header",
-        requiresRelogin: false,
-      });
-    }
-  }
+  const { ensureOriginAllowed, requireAuthenticatedSession, requireMutatingAuth } =
+    options.authGuards;
 
   void app.register(async (instance) => {
     const typed = instance.withTypeProvider<ZodTypeProvider>();
@@ -225,9 +189,7 @@ export function registerAuthModule(app: FastifyInstance, options: AuthPluginOpti
         },
       },
       async (request, reply) => {
-        ensureOriginAllowed(request);
-        const session = await requireAuthenticatedSession(request);
-        requireValidCsrfHeader(request, session);
+        const session = await requireMutatingAuth(request);
 
         if (options.authService) {
           await options.authService.logout(session.sessionId);
@@ -256,9 +218,7 @@ export function registerAuthModule(app: FastifyInstance, options: AuthPluginOpti
         },
       },
       async (request, reply) => {
-        ensureOriginAllowed(request);
-        const session = await requireAuthenticatedSession(request);
-        requireValidCsrfHeader(request, session);
+        const session = await requireMutatingAuth(request);
 
         if (!options.authService) {
           throw new AppContractError(
@@ -289,7 +249,8 @@ export function registerAuthModule(app: FastifyInstance, options: AuthPluginOpti
       {
         schema: {
           tags: ["auth"],
-          summary: "Revoke a bound device from desktop workbench and cascade-revoke all its sessions",
+          summary:
+            "Revoke a bound device from desktop workbench and cascade-revoke all its sessions",
           params: z.object({ deviceId: UuidSchema }),
           body: RevokeDeviceRequestSchema.optional(),
           response: {
@@ -301,9 +262,7 @@ export function registerAuthModule(app: FastifyInstance, options: AuthPluginOpti
         },
       },
       async (request, reply) => {
-        ensureOriginAllowed(request);
-        const session = await requireAuthenticatedSession(request);
-        requireValidCsrfHeader(request, session);
+        const session = await requireMutatingAuth(request);
 
         if (!options.authService) {
           throw new AppContractError(

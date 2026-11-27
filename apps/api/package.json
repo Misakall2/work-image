@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/server.js",
     "openapi:check": "tsx src/openapi-check.ts",
-    "auth:test": "tsx src/auth/auth.integration.ts"
+    "auth:test": "tsx src/auth/auth.integration.ts",
+    "accounts:test": "tsx src/accounts/accounts.integration.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.816.0",

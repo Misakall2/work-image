@@ -14,7 +14,10 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
+import { registerAccountsRoutes } from "./accounts/routes.js";
+import { AccountsService } from "./accounts/service.js";
 import { parseAllowedOrigins, resolveCsrfHmacKey } from "./auth/csrf.js";
+import { createAuthGuards } from "./auth/guards.js";
 import { registerAuthModule } from "./auth/plugin.js";
 import { LoginRateLimiter } from "./auth/rate-limit.js";
 import { type AuthConfig, AuthService } from "./auth/service.js";
@@ -129,6 +132,8 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   };
 
   const authService = options.db ? new AuthService(options.db, authConfig, options.now) : null;
+  const authGuards = createAuthGuards({ authService, authConfig });
+  const accountsService = options.db ? new AccountsService(options.db) : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -139,7 +144,13 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   registerAuthModule(app, {
     authService,
     authConfig,
+    authGuards,
     loginRateLimiter,
+  });
+
+  registerAccountsRoutes(app, {
+    accountsService,
+    authGuards,
   });
 
   app.addHook("onSend", async (request, reply, payload) => {
