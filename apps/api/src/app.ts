@@ -25,6 +25,8 @@ import { registerErrorHandler } from "./errors.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
 import { registerReferencePostsRoutes } from "./reference-posts/routes.js";
 import { ReferencePostsService } from "./reference-posts/service.js";
+import { registerTasksRoutes } from "./tasks/routes.js";
+import { TasksService } from "./tasks/service.js";
 
 const SAFE_REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -137,6 +139,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const authGuards = createAuthGuards({ authService, authConfig });
   const accountsService = options.db ? new AccountsService(options.db) : null;
   const referencePostsService = options.db ? new ReferencePostsService(options.db) : null;
+  const tasksService = options.db ? new TasksService(options.db) : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -158,6 +161,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerReferencePostsRoutes(app, {
     referencePostsService,
+    authGuards,
+  });
+
+  registerTasksRoutes(app, {
+    tasksService,
     authGuards,
   });
 
