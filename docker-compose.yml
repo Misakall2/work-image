@@ -1,0 +1,73 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: work-image-postgres
+    restart: unless-stopped
+    mem_limit: 896m
+    environment:
+      TZ: UTC
+      PGTZ: UTC
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-work_image}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-work_image}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: work-image-minio
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      TZ: UTC
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-CHANGE_ME_S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-CHANGE_ME_S3_SECRET_KEY}
+    command: server /data --console-address ":9001"
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    container_name: work-image-minio-init
+    depends_on:
+      - minio
+    environment:
+      TZ: UTC
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-CHANGE_ME_S3_ACCESS_KEY}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-CHANGE_ME_S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-work-image-dev}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        i=0
+        until mc alias set local http://minio:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" >/dev/null 2>&1; do
+          i=$$((i + 1))
+          if [ "$$i" -ge 30 ]; then
+            echo "ERROR: MinIO did not become ready in time" >&2
+            exit 1
+          fi
+          sleep 1
+        done
+        mc mb --ignore-existing "local/$$S3_BUCKET"
+        mc anonymous set none "local/$$S3_BUCKET"
+        echo "MinIO private bucket $$S3_BUCKET is ready."
+    restart: "no"
+
+volumes:
+  postgres_data:
+  minio_data:
