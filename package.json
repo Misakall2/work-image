@@ -21,6 +21,8 @@
     "test": "vitest run",
     "openapi:check": "pnpm --filter @work-image/api openapi:check",
     "db:migrate": "pnpm --filter @work-image/db migrate",
+    "db:reset": "pnpm --filter @work-image/db reset",
+    "db:migrate:test": "pnpm --filter @work-image/db migrate:test",
     "db:generate": "pnpm --filter @work-image/db generate"
   },
   "devDependencies": {
