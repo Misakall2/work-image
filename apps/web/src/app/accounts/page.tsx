@@ -18,6 +18,12 @@ export default function AccountsPage() {
           <Link href="/" className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50">
             首页状态
           </Link>
+          <Link
+            href="/reference-posts"
+            className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            参考作品库
+          </Link>
           <Link href="/login" className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50">
             登录与会话
           </Link>
