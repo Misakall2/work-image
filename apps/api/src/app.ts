@@ -23,6 +23,8 @@ import { LoginRateLimiter } from "./auth/rate-limit.js";
 import { type AuthConfig, AuthService } from "./auth/service.js";
 import { registerErrorHandler } from "./errors.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
+import { registerReferencePostsRoutes } from "./reference-posts/routes.js";
+import { ReferencePostsService } from "./reference-posts/service.js";
 
 const SAFE_REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -134,6 +136,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const authService = options.db ? new AuthService(options.db, authConfig, options.now) : null;
   const authGuards = createAuthGuards({ authService, authConfig });
   const accountsService = options.db ? new AccountsService(options.db) : null;
+  const referencePostsService = options.db ? new ReferencePostsService(options.db) : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -150,6 +153,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerAccountsRoutes(app, {
     accountsService,
+    authGuards,
+  });
+
+  registerReferencePostsRoutes(app, {
+    referencePostsService,
     authGuards,
   });
 

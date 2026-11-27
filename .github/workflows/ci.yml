@@ -291,3 +291,4 @@ jobs:
           pnpm db:migrate:test
           pnpm auth:test
           pnpm accounts:test
+          pnpm reference-posts:test
