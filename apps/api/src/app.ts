@@ -9,6 +9,13 @@ import {
   todayBeijingDate,
 } from "@work-image/shared";
 import Fastify, { type FastifyInstance } from "fastify";
+import {
+  type ZodTypeProvider,
+  serializerCompiler,
+  validatorCompiler,
+} from "fastify-type-provider-zod";
+import { registerErrorHandler } from "./errors.js";
+import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
 
 const SAFE_REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -95,45 +102,82 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     },
   });
 
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  registerOpenApi(app);
+  registerErrorHandler(app);
+
   app.addHook("onSend", async (request, reply, payload) => {
     reply.header("x-request-id", request.id);
     return payload;
   });
 
-  app.get("/health/live", async (request) => {
-    return {
-      status: "ok" as const,
-      service: "api" as const,
-      requestId: request.id,
-      timezone: BEIJING_TIMEZONE,
-      todayBeijingDate: todayBeijingDate(),
-    };
-  });
+  // Register routes in a plugin scope after @fastify/swagger so onRoute captures them for OpenAPI.
+  void app.register(async (instance) => {
+    const typedApp = instance.withTypeProvider<ZodTypeProvider>();
 
-  app.get("/health", async (request, reply) => {
-    const [database, storage, queue] = await Promise.all([
-      options.healthDeps.checkDatabase(),
-      options.healthDeps.checkStorage(),
-      options.healthDeps.checkQueue(),
-    ]);
-
-    const allHealthy = database.status === "ok" && storage.status === "ok" && queue.status === "ok";
-
-    const body = HealthResponseSchema.parse({
-      status: allHealthy ? "ok" : "degraded",
-      service: "api",
-      requestId: request.id,
-      timestamp: new Date().toISOString(),
-      timezone: BEIJING_TIMEZONE,
-      todayBeijingDate: todayBeijingDate(),
-      dependencies: {
-        database,
-        storage,
-        queue,
+    typedApp.get(
+      "/health/live",
+      {
+        schema: {
+          tags: ["system"],
+          summary: "Liveness probe",
+          response: {
+            200: HealthLiveResponseSchema,
+          },
+        },
       },
-    });
+      async (request) => {
+        return {
+          status: "ok" as const,
+          service: "api" as const,
+          requestId: request.id,
+          timezone: BEIJING_TIMEZONE,
+          todayBeijingDate: todayBeijingDate(),
+        };
+      },
+    );
 
-    return reply.code(allHealthy ? 200 : 503).send(body);
+    typedApp.get(
+      "/health",
+      {
+        schema: {
+          tags: ["system"],
+          summary: "Readiness and dependency health probe",
+          response: {
+            200: HealthResponseSchema,
+            503: HealthResponseSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const [database, storage, queue] = await Promise.all([
+          options.healthDeps.checkDatabase(),
+          options.healthDeps.checkStorage(),
+          options.healthDeps.checkQueue(),
+        ]);
+
+        const allHealthy =
+          database.status === "ok" && storage.status === "ok" && queue.status === "ok";
+
+        const body = HealthResponseSchema.parse({
+          status: allHealthy ? "ok" : "degraded",
+          service: "api",
+          requestId: request.id,
+          timestamp: new Date().toISOString(),
+          timezone: BEIJING_TIMEZONE,
+          todayBeijingDate: todayBeijingDate(),
+          dependencies: {
+            database,
+            storage,
+            queue,
+          },
+        });
+
+        return reply.code(allHealthy ? 200 : 503).send(body);
+      },
+    );
   });
 
   return app;

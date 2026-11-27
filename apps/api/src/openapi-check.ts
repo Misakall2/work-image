@@ -1,0 +1,48 @@
+import { buildApp } from "./app.js";
+import { FROZEN_OPENAPI_SCHEMA_NAMES } from "./openapi.js";
+
+async function main(): Promise<void> {
+  const app = buildApp({
+    logLevel: "silent",
+    healthDeps: {
+      checkDatabase: async () => ({ status: "ok", latencyMs: 0 }),
+      checkStorage: async () => ({ status: "ok", latencyMs: 0 }),
+      checkQueue: async () => ({ status: "ok", latencyMs: 0 }),
+    },
+  });
+
+  try {
+    await app.ready();
+    const spec = app.swagger() as {
+      openapi?: string;
+      paths?: Record<string, unknown>;
+      components?: { schemas?: Record<string, { type?: string; properties?: Record<string, unknown> }> };
+    };
+
+    if (spec.openapi !== "3.1.0") {
+      throw new Error(`Expected OpenAPI 3.1.0, received: ${String(spec.openapi)}`);
+    }
+
+    for (const requiredPath of ["/health", "/health/live"]) {
+      if (!spec.paths?.[requiredPath]) {
+        throw new Error(`Missing required OpenAPI path: ${requiredPath}`);
+      }
+    }
+
+    const schemas = spec.components?.schemas ?? {};
+    for (const schemaName of FROZEN_OPENAPI_SCHEMA_NAMES) {
+      const definition = schemas[schemaName];
+      if (!definition || definition.type !== "object" || !definition.properties) {
+        throw new Error(`Missing or invalid OpenAPI component schema: ${schemaName}`);
+      }
+    }
+
+    console.log(
+      `OK: OpenAPI ${spec.openapi} generated cleanly (${Object.keys(spec.paths ?? {}).length} paths, ${Object.keys(schemas).length} component schemas).`,
+    );
+  } finally {
+    await app.close();
+  }
+}
+
+void main();
