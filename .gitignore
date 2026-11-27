@@ -10,3 +10,9 @@ coverage/
 storage/
 tmp/
 backups/
+*.pem
+*.key
+*.p12
+.turbo/
+playwright-report/
+test-results/

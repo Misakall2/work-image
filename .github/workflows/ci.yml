@@ -1,0 +1,266 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+      - develop
+      - "feature/**"
+      - "fix/**"
+      - "db/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-and-docs:
+    name: Repo Hygiene, Markdown & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify tracked files and forbidden artifacts
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          tracked = [
+              p for p in subprocess.check_output(["git", "-c", "core.quotepath=false", "ls-files", "-z"], text=True).split("\0")
+              if p
+          ]
+          required = [
+              "README.md",
+              "AGENTS.md",
+              "CONTRIBUTING.md",
+              ".env.example",
+              ".github/pull_request_template.md",
+              ".github/ISSUE_TEMPLATE/feature.yml",
+              ".github/ISSUE_TEMPLATE/bug.yml",
+              "docs/adr/0001-phase0-fallback-decisions.md",
+          ]
+          missing = [p for p in required if p not in tracked]
+          if missing:
+              print(f"ERROR: missing required baseline files: {missing}")
+              sys.exit(1)
+
+          forbidden_patterns = [
+              re.compile(r"(^|/)\.env$"),
+              re.compile(r"(^|/)\.env\.(?!example$).+"),
+              re.compile(r"\.(pem|key|p12)$", re.IGNORECASE),
+              re.compile(r"^(storage|backups)/"),
+          ]
+          violations = []
+          for path in tracked:
+              for pat in forbidden_patterns:
+                  if pat.search(path):
+                      violations.append(path)
+                      break
+          if violations:
+              print(f"ERROR: forbidden files tracked in git: {violations}")
+              sys.exit(1)
+
+          env_example = Path(".env.example").read_text(encoding="utf-8")
+          for lineno, raw in enumerate(env_example.splitlines(), 1):
+              line = raw.strip()
+              if not line or line.startswith("#") or "=" not in line:
+                  continue
+              key, val = line.split("=", 1)
+              if key.endswith(("_VERSION", "_NAME", "_HEADER")):
+                  continue
+              if any(s in key for s in ("KEY", "SECRET", "PASSWORD", "TOKEN")):
+                  if not (
+                      "CHANGE_ME" in val
+                      or "placeholder" in val.lower()
+                      or "changeme" in val.lower()
+                      or val == ""
+                  ):
+                      print(f"ERROR: .env.example:{lineno} ({key}) must use a clear placeholder value")
+                      sys.exit(1)
+
+          print(f"OK: verified {len(tracked)} tracked files, baseline files present, no forbidden files.")
+          PY
+
+      - name: Validate Markdown structure and relative links
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+          from urllib.parse import unquote
+
+          tracked_md = [
+              p for p in subprocess.check_output(["git", "-c", "core.quotepath=false", "ls-files", "-z"], text=True).split("\0")
+              if p.endswith(".md")
+          ]
+          link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+          strict_no_local_path = {
+              "README.md",
+              "AGENTS.md",
+              "CONTRIBUTING.md",
+          }
+
+          errors = []
+          checked_links = 0
+
+          for rel in tracked_md:
+              path = Path(rel)
+              try:
+                  text = path.read_text(encoding="utf-8")
+              except UnicodeDecodeError as exc:
+                  errors.append(f"{rel}: invalid UTF-8 ({exc})")
+                  continue
+
+              lines = text.splitlines()
+              if not any(line.startswith("# ") for line in lines):
+                  if not rel.startswith(".github/"):
+                      errors.append(f"{rel}: missing top-level '# ' heading")
+
+              fence_char = None
+              fence_len = 0
+              non_code_lines = []
+              for idx, line in enumerate(lines, 1):
+                  stripped = line.lstrip()
+                  m = re.match(r"^(`{3,}|~{3,})", stripped)
+                  if m:
+                      marker = m.group(1)
+                      if fence_char is None:
+                          fence_char = marker[0]
+                          fence_len = len(marker)
+                      elif marker[0] == fence_char and len(marker) >= fence_len and stripped[len(marker):].strip() == "":
+                          fence_char = None
+                          fence_len = 0
+                      continue
+                  if fence_char is None:
+                      non_code_lines.append((idx, line))
+
+              if fence_char is not None:
+                  errors.append(f"{rel}: unclosed fenced code block")
+
+              check_local_leak = rel in strict_no_local_path or rel.startswith(("docs/adr/", "docs/reports/"))
+              for lineno, line in non_code_lines:
+                  if check_local_leak and ("file://" in line or "/Users/" in line):
+                      errors.append(f"{rel}:{lineno}: contains local absolute path or file:// URI")
+                  for m in link_re.finditer(line):
+                      target = m.group(1).strip().split()[0]
+                      if target.startswith(("http://", "https://", "mailto:", "#")):
+                          continue
+                      if target.startswith("./") or target.startswith("../"):
+                          checked_links += 1
+                          file_part = unquote(target.split("#", 1)[0])
+                          resolved = (path.parent / file_part).resolve()
+                          if not resolved.exists():
+                              errors.append(f"{rel}:{lineno}: broken relative link '{target}'")
+
+          if errors:
+              for err in errors:
+                  print(f"ERROR: {err}")
+              sys.exit(1)
+
+          print(f"OK: validated {len(tracked_md)} Markdown files and {checked_links} relative links.")
+          PY
+
+      - name: Scan tracked files for accidental secrets
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          tracked = [
+              p for p in subprocess.check_output(["git", "-c", "core.quotepath=false", "ls-files", "-z"], text=True).split("\0")
+              if p
+          ]
+          secret_patterns = [
+              ("Private Key Header", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----")),
+              ("GitHub Classic PAT", re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{36,}\b")),
+              ("GitHub Fine-Grained PAT", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
+              ("OpenAI-style API Key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}\b")),
+              ("AWS Access Key ID", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+              ("Slack Token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
+          ]
+
+          findings = []
+          for rel in tracked:
+              if rel == ".github/workflows/ci.yml":
+                  continue
+              p = Path(rel)
+              try:
+                  content = p.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              for lineno, line in enumerate(content.splitlines(), 1):
+                  if "CHANGE_ME" in line or "placeholder" in line.lower():
+                      continue
+                  for name, pat in secret_patterns:
+                      if pat.search(line):
+                          findings.append(f"{rel}:{lineno}: matched {name}")
+
+          if findings:
+              for item in findings:
+                  print(f"ERROR: potential secret detected: {item}")
+              sys.exit(1)
+
+          print(f"OK: secret scan passed across {len(tracked)} tracked files.")
+          PY
+
+  workspace-quality-gate:
+    name: Workspace Lint, Typecheck, Tests & Migrations (Extension Point)
+    runs-on: ubuntu-latest
+    needs: repo-and-docs
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect Monorepo workspace readiness
+        id: workspace
+        run: |
+          if [ -f "package.json" ] && [ -f "pnpm-lock.yaml" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Workspace Quality Gate (Pending P1A-02)"
+              echo ""
+              echo "No \`package.json\` + \`pnpm-lock.yaml\` detected yet. Once Monorepo initialization (\`P1A-02\`) lands, this job will enforce:"
+              echo "- \`pnpm lint\`"
+              echo "- \`pnpm typecheck\`"
+              echo "- \`pnpm test\` (shared unit + API/PG integration)"
+              echo "- \`pnpm db:migrate:test\` (fresh DB + upgrade Drizzle migrations)"
+              echo "- \`pnpm build\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "INFO: Monorepo not initialized yet (planned in P1A-02). Skipping workspace build/test steps."
+          fi
+
+      - name: Setup Node.js & pnpm (enabled after P1A-02)
+        if: steps.workspace.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable Corepack and install dependencies
+        if: steps.workspace.outputs.ready == 'true'
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Run lint, typecheck, test and build
+        if: steps.workspace.outputs.ready == 'true'
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
