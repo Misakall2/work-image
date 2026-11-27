@@ -5,6 +5,7 @@ import {
   AuthSessionResponseSchema,
   GenericApiErrorSchema,
 } from "@work-image/shared";
+import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 
 export function LoginForm() {
@@ -134,14 +135,22 @@ export function LoginForm() {
           </p>
         ) : null}
 
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={() => void handleLogout()}
-          className="w-full rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-        >
-          {submitting ? "退出中..." : "退出当前会话"}
-        </button>
+        <div className="flex flex-col gap-2">
+          <Link
+            href="/accounts"
+            className="w-full rounded-md bg-slate-900 px-4 py-2 text-center text-sm font-medium text-white hover:bg-slate-800"
+          >
+            进入账号资料卡管理
+          </Link>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void handleLogout()}
+            className="w-full rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {submitting ? "退出中..." : "退出当前会话"}
+          </button>
+        </div>
       </div>
     );
   }
