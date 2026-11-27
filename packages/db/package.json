@@ -16,7 +16,9 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "generate": "drizzle-kit generate",
-    "migrate": "tsx src/migrate.ts"
+    "migrate": "tsx src/migrate.ts",
+    "reset": "tsx src/reset.ts",
+    "migrate:test": "tsx src/freeze-gate.integration.ts"
   },
   "dependencies": {
     "@work-image/shared": "workspace:*",
