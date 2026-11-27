@@ -18,9 +18,11 @@
     "generate": "drizzle-kit generate",
     "migrate": "tsx src/migrate.ts",
     "reset": "tsx src/reset.ts",
-    "migrate:test": "tsx src/freeze-gate.integration.ts"
+    "migrate:test": "tsx src/freeze-gate.integration.ts",
+    "seed:operator": "tsx src/seed-operator.ts"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.0.2",
     "@work-image/shared": "workspace:*",
     "drizzle-orm": "^0.43.1",
     "pg": "^8.16.0"
