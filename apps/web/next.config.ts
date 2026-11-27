@@ -1,8 +1,21 @@
 import type { NextConfig } from "next";
 
+const apiInternalUrl = (process.env.API_INTERNAL_URL ?? "http://localhost:4000").replace(
+  /\/+$/,
+  "",
+);
+
 const nextConfig: NextConfig = {
   output: "standalone",
   transpilePackages: ["@work-image/shared"],
+  async rewrites() {
+    return [
+      {
+        source: "/api/auth/:path*",
+        destination: `${apiInternalUrl}/api/auth/:path*`,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
