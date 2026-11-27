@@ -221,6 +221,22 @@ jobs:
     name: Workspace Lint, Typecheck, Tests & Migrations (Extension Point)
     runs-on: ubuntu-latest
     needs: repo-and-docs
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          TZ: UTC
+          PGTZ: UTC
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: CHANGE_ME_CI_PASSWORD
+          POSTGRES_DB: work_image_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d work_image_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -264,3 +280,11 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm build
+          pnpm openapi:check
+
+      - name: Run PostgreSQL 16 Drizzle migration and freeze-gate verification
+        if: steps.workspace.outputs.ready == 'true'
+        env:
+          TZ: UTC
+          DATABASE_URL: postgresql://postgres:CHANGE_ME_CI_PASSWORD@127.0.0.1:5432/work_image_ci
+        run: pnpm db:migrate:test
