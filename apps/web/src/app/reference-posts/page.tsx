@@ -31,6 +31,12 @@ export default function ReferencePostsPage() {
             账号资料卡
           </Link>
           <Link
+            href="/tasks"
+            className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            任务与草稿
+          </Link>
+          <Link
             href="/login"
             className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
           >
