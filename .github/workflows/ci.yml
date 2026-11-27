@@ -290,3 +290,4 @@ jobs:
         run: |
           pnpm db:migrate:test
           pnpm auth:test
+          pnpm accounts:test

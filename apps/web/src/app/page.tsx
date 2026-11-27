@@ -22,12 +22,20 @@ export default async function HomePage() {
             Issue（P1B ~ P1D）分批交付。
           </p>
         </div>
-        <Link
-          href="/login"
-          className="shrink-0 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          电脑端登录
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/accounts"
+            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            账号资料卡
+          </Link>
+          <Link
+            href="/login"
+            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            电脑端登录
+          </Link>
+        </div>
       </header>
 
       <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-xs">
