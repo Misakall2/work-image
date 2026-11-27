@@ -1,4 +1,5 @@
 import { BEIJING_TIMEZONE, todayBeijingDate } from "@work-image/shared";
+import Link from "next/link";
 import { fetchApiHealth } from "../lib/health";
 
 export const dynamic = "force-dynamic";
@@ -10,15 +11,23 @@ export default async function HomePage() {
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
-      <header className="mb-8 border-b border-slate-200 pb-6">
-        <p className="text-xs font-medium tracking-wider text-slate-500 uppercase">
-          work-image · P1A-02 Monorepo Baseline
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold text-slate-900">装修账号内容工作台</h1>
-        <p className="mt-2 text-sm text-slate-600">
-          当前仅包含工程底座与健康检查骨架；业务认证、账号资料与任务流程将在后续 Issue（P1A-03 ~
-          P1D）分批交付。
-        </p>
+      <header className="mb-8 flex items-start justify-between gap-4 border-b border-slate-200 pb-6">
+        <div>
+          <p className="text-xs font-medium tracking-wider text-slate-500 uppercase">
+            work-image · Phase 1A Baseline
+          </p>
+          <h1 className="mt-2 text-2xl font-semibold text-slate-900">装修账号内容工作台</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            已完成工程底座、共享契约、数据库迁移与会话认证；账号资料与内容任务页将在后续
+            Issue（P1B ~ P1D）分批交付。
+          </p>
+        </div>
+        <Link
+          href="/login"
+          className="shrink-0 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+        >
+          电脑端登录
+        </Link>
       </header>
 
       <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-xs">

@@ -23,7 +23,15 @@ async function main(): Promise<void> {
       throw new Error(`Expected OpenAPI 3.1.0, received: ${String(spec.openapi)}`);
     }
 
-    for (const requiredPath of ["/health", "/health/live"]) {
+    for (const requiredPath of [
+      "/health",
+      "/health/live",
+      "/api/auth/login",
+      "/api/auth/me",
+      "/api/auth/logout",
+      "/api/auth/change-password",
+      "/api/auth/devices/{deviceId}/revoke",
+    ]) {
       if (!spec.paths?.[requiredPath]) {
         throw new Error(`Missing required OpenAPI path: ${requiredPath}`);
       }

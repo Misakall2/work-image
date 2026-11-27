@@ -287,4 +287,6 @@ jobs:
         env:
           TZ: UTC
           DATABASE_URL: postgresql://postgres:CHANGE_ME_CI_PASSWORD@127.0.0.1:5432/work_image_ci
-        run: pnpm db:migrate:test
+        run: |
+          pnpm db:migrate:test
+          pnpm auth:test

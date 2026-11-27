@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { checkDatabaseHealth, type QueryablePool } from "@work-image/db";
+import { type AppDatabase, checkDatabaseHealth, type QueryablePool } from "@work-image/db";
 import {
   BEIJING_TIMEZONE,
   type DependencyCheck,
@@ -14,6 +14,10 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
+import { parseAllowedOrigins, resolveCsrfHmacKey } from "./auth/csrf.js";
+import { registerAuthModule } from "./auth/plugin.js";
+import { LoginRateLimiter } from "./auth/rate-limit.js";
+import { type AuthConfig, AuthService } from "./auth/service.js";
 import { registerErrorHandler } from "./errors.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
 
@@ -28,6 +32,10 @@ export interface HealthDependencies {
 export interface BuildAppOptions {
   logLevel?: string;
   healthDeps: HealthDependencies;
+  db?: AppDatabase | null;
+  authConfig?: Partial<AuthConfig>;
+  loginRateLimiter?: LoginRateLimiter;
+  now?: () => Date;
 }
 
 export function createQueueHealthChecker(pool: QueryablePool | null): () => Promise<DependencyCheck> {
@@ -107,6 +115,32 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerOpenApi(app);
   registerErrorHandler(app);
+
+  const authConfig: AuthConfig = {
+    cookieName: options.authConfig?.cookieName ?? "wi_session",
+    cookieSecure: options.authConfig?.cookieSecure ?? false,
+    absoluteTtlDays: options.authConfig?.absoluteTtlDays ?? 30,
+    idleTtlDays: options.authConfig?.idleTtlDays ?? 7,
+    csrfHmacKey:
+      options.authConfig?.csrfHmacKey ??
+      resolveCsrfHmacKey("CHANGE_ME_BASE64_32_BYTE_CSRF_HMAC_KEY"),
+    allowedOrigins:
+      options.authConfig?.allowedOrigins ?? parseAllowedOrigins("http://localhost:3000"),
+  };
+
+  const authService = options.db ? new AuthService(options.db, authConfig, options.now) : null;
+  const loginRateLimiter =
+    options.loginRateLimiter ??
+    new LoginRateLimiter({
+      maxFailures: 5,
+      windowMs: 15 * 60 * 1000,
+    });
+
+  registerAuthModule(app, {
+    authService,
+    authConfig,
+    loginRateLimiter,
+  });
 
   app.addHook("onSend", async (request, reply, payload) => {
     reply.header("x-request-id", request.id);
