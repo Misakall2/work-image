@@ -3,7 +3,7 @@
 单人多端装修内容运营工作台：围绕一篇小红书图文任务，串起公司 40–50 个账号巡查、固定 10–20 个账号日常选题、豆包写稿交接、文案检查、AI 前后对比图/独立图与报价清单、人工审核定稿、多手机分组取稿及发布回流确认。
 
 - **GitHub 仓库**：<https://github.com/Misakall2/work-image>（私有仓库，默认分支 `main`，集成分支 `develop`）
-- **当前阶段**：规划与仓库基线建设阶段（`Phase 0` 外部能力部分实测中，尚未进入业务代码与数据库迁移实现）
+- **当前阶段**：`P1A-02` Monorepo 工程底座与本地启动环境建设（`Phase 0` 外部能力部分实测中，业务表 Schema / 契约 / 登录与业务页面留待 `P1A-03` 及后续 Issue 分批交付）
 
 ---
 
@@ -25,9 +25,9 @@
 
 ---
 
-## 规划中的 Monorepo 目录结构
+## Monorepo 目录结构
 
-> 以下业务代码目录将在 `P1A-02`（Monorepo 初始化）及后续 Issue 中分批建立，当前仓库仅包含规划文档与仓库治理基线。
+> 已在 `P1A-02` 完成 pnpm Workspace 工程底座初始化；具体业务 Schema、6 类高风险 API 契约与业务页面将按 `P1A-03` 及后续 Issue 分批交付。
 
 ```text
 .
@@ -42,32 +42,38 @@
 │   ├── adr/            # 架构决策记录（Architecture Decision Records）
 │   └── reports/        # AI 任务执行报告归档（按 <任务编号>-report.md 随 PR 提交）
 ├── .github/            # Issue / PR 模板与 GitHub Actions CI 工作流
+├── docker-compose.yml  # 本地开发基础设施（PostgreSQL 16 + MinIO，固定 TZ=UTC）
 └── .env.example        # 环境变量模板（仅占位符，严禁写入真实凭据）
 ```
 
 ---
 
-## 后续本地启动方式（规划，`P1A-02` 完成后启用）
+## 本地启动方式
 
-1. 复制环境变量模板并填入本地开发配置（切勿提交 `.env`）：
+1. 复制环境变量模板并按需修改本地开发配置（切勿提交 `.env`）：
    ```bash
    cp .env.example .env
    ```
-2. 启动本地基础依赖（PostgreSQL 16 + MinIO）：
+2. 启动本地基础依赖（PostgreSQL 16 + MinIO 并自动创建私有桶）：
    ```bash
-   docker compose up -d postgres minio
+   pnpm dev:infra
    ```
-3. 安装依赖、执行空库迁移并启动开发服务：
+3. 安装依赖、执行迁移检查并启动开发服务（Web `:3000`、API `:4000`、Worker）：
    ```bash
    pnpm install
    pnpm db:migrate
    pnpm dev
    ```
-4. 运行本地质量检查：
+4. 验证健康检查：
+   - API 健康检查：`GET http://localhost:4000/health`（含数据库、MinIO 与 `pg-boss` 状态）
+   - Web 状态页与探针：`http://localhost:3000`、`GET http://localhost:3000/api/health`
+   - Worker 一次性连通自检：`pnpm --filter @work-image/worker check`
+5. 运行本地质量检查：
    ```bash
    pnpm lint
    pnpm typecheck
    pnpm test
+   pnpm build
    ```
 
 ---

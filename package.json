@@ -1,0 +1,41 @@
+{
+  "name": "work-image",
+  "version": "0.0.1",
+  "private": true,
+  "description": "装修账号内容工作台 pnpm Monorepo",
+  "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "predev": "pnpm --filter './packages/*' build",
+    "dev": "pnpm --parallel --filter @work-image/api --filter @work-image/worker --filter @work-image/web dev",
+    "dev:infra": "docker compose up -d postgres minio minio-init",
+    "dev:infra:down": "docker compose down",
+    "build": "pnpm -r build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "db:migrate": "pnpm --filter @work-image/db migrate",
+    "db:generate": "pnpm --filter @work-image/db generate"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.27.0",
+    "@types/node": "^22.15.21",
+    "eslint": "^9.27.0",
+    "eslint-config-prettier": "^10.1.5",
+    "prettier": "^3.5.3",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.32.1",
+    "vitest": "^3.1.4"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
