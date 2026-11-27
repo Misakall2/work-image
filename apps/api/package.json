@@ -10,7 +10,8 @@
     "start": "node dist/server.js",
     "openapi:check": "tsx src/openapi-check.ts",
     "auth:test": "tsx src/auth/auth.integration.ts",
-    "accounts:test": "tsx src/accounts/accounts.integration.ts"
+    "accounts:test": "tsx src/accounts/accounts.integration.ts",
+    "reference-posts:test": "tsx src/reference-posts/reference-posts.integration.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.816.0",

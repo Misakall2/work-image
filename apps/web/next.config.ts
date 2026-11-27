@@ -22,6 +22,14 @@ const nextConfig: NextConfig = {
         source: "/api/accounts/:path*",
         destination: `${apiInternalUrl}/api/accounts/:path*`,
       },
+      {
+        source: "/api/reference-posts",
+        destination: `${apiInternalUrl}/api/reference-posts`,
+      },
+      {
+        source: "/api/reference-posts/:path*",
+        destination: `${apiInternalUrl}/api/reference-posts/:path*`,
+      },
     ];
   },
 };

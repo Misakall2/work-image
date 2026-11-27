@@ -33,6 +33,9 @@ async function main(): Promise<void> {
       "/api/auth/devices/{deviceId}/revoke",
       "/api/accounts",
       "/api/accounts/{accountId}",
+      "/api/reference-posts",
+      "/api/reference-posts/{postId}",
+      "/api/reference-posts/{postId}/revisions",
     ]) {
       if (!spec.paths?.[requiredPath]) {
         throw new Error(`Missing required OpenAPI path: ${requiredPath}`);

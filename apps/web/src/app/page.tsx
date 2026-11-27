@@ -30,6 +30,12 @@ export default async function HomePage() {
             账号资料卡
           </Link>
           <Link
+            href="/reference-posts"
+            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            参考作品库
+          </Link>
+          <Link
             href="/login"
             className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
           >
