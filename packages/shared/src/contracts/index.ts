@@ -5,3 +5,5 @@ export * from "./auth.js";
 export * from "./accounts.js";
 export * from "./reference-posts.js";
 export * from "./tasks.js";
+export * from "./templates.js";
+export * from "./doubao.js";
