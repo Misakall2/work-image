@@ -41,6 +41,14 @@ async function main(): Promise<void> {
       "/api/tasks/{taskId}/draft",
       "/api/tasks/{taskId}/versions",
       "/api/tasks/{taskId}/clone",
+      "/api/templates",
+      "/api/templates/{templateId}",
+      "/api/templates/{templateId}/versions",
+      "/api/tasks/{taskId}/doubao/prepare",
+      "/api/tasks/{taskId}/doubao/import",
+      "/api/tasks/doubao/batch-prepare",
+      "/api/tasks/doubao/batch-parse",
+      "/api/tasks/doubao/batch-import",
     ]) {
       if (!spec.paths?.[requiredPath]) {
         throw new Error(`Missing required OpenAPI path: ${requiredPath}`);

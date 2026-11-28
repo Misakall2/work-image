@@ -12,7 +12,8 @@
     "auth:test": "tsx src/auth/auth.integration.ts",
     "accounts:test": "tsx src/accounts/accounts.integration.ts",
     "reference-posts:test": "tsx src/reference-posts/reference-posts.integration.ts",
-    "tasks:test": "tsx src/tasks/tasks.integration.ts"
+    "tasks:test": "tsx src/tasks/tasks.integration.ts",
+    "templates-doubao:test": "tsx src/doubao/templates-doubao.integration.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.816.0",
