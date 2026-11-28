@@ -10,7 +10,9 @@ import {
   type DraftRevisionConflictError,
   DraftRevisionConflictErrorSchema,
   GenericApiErrorSchema,
+  ImportDoubaoCopyResponseSchema,
   type Platform,
+  PrepareDoubaoPromptResponseSchema,
   type ReferencePost,
   ReferencePostListResponseSchema,
   SaveTaskDraftResponseSchema,
@@ -20,6 +22,8 @@ import {
   TaskListResponseSchema,
   type TaskSummary,
   type TaskWorkStatus,
+  TemplateListResponseSchema,
+  type TemplateSummary,
 } from "@work-image/shared";
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
@@ -105,6 +109,8 @@ export function TasksWorkbench() {
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [refPosts, setRefPosts] = useState<ReferencePost[]>([]);
+  const [writingTemplates, setWritingTemplates] = useState<TemplateSummary[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [tasks, setTasks] = useState<TaskSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [listLoading, setListLoading] = useState(false);
@@ -130,9 +136,13 @@ export function TasksWorkbench() {
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const loadReferenceData = useCallback(async () => {
-    const [accRes, refRes] = await Promise.all([
+    const [accRes, refRes, tplRes] = await Promise.all([
       fetch("/api/accounts?page=1&pageSize=100", { credentials: "same-origin", cache: "no-store" }),
       fetch("/api/reference-posts?page=1&pageSize=100", {
+        credentials: "same-origin",
+        cache: "no-store",
+      }),
+      fetch("/api/templates?kind=writing&page=1&pageSize=100", {
         credentials: "same-origin",
         cache: "no-store",
       }),
@@ -153,6 +163,12 @@ export function TasksWorkbench() {
       const parsed = ReferencePostListResponseSchema.safeParse(await refRes.json());
       if (parsed.success) {
         setRefPosts(parsed.data.items);
+      }
+    }
+    if (tplRes.ok) {
+      const parsed = TemplateListResponseSchema.safeParse(await tplRes.json());
+      if (parsed.success) {
+        setWritingTemplates(parsed.data.items);
       }
     }
   }, []);
@@ -361,6 +377,89 @@ export function TasksWorkbench() {
       await loadTasks();
     } catch {
       setFeedback({ kind: "err", text: "网络异常，保存草稿失败" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handlePrepareDoubaoPrompt() {
+    if (!csrfToken || !selectedTask) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/tasks/${selectedTask.id}/doubao/prepare`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({
+          templateId: selectedTemplateId || null,
+        }),
+      });
+      const body: unknown = await res.json();
+      if (!res.ok) {
+        const err = GenericApiErrorSchema.safeParse(body);
+        setFeedback({ kind: "err", text: err.success ? err.data.message : "生成豆包指令失败" });
+        return;
+      }
+      const prepared = PrepareDoubaoPromptResponseSchema.parse(body);
+      setSelectedTask((prev) => (prev ? { ...prev, draft: prepared.draft } : prev));
+      setFeedback({
+        kind: "ok",
+        text: `已生成并持久化豆包指令（标识 ${prepared.batchToken}），可复制去豆包写稿，刷新页面自动保留。`,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleImportDoubaoCopy() {
+    if (!csrfToken || !selectedTask) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/tasks/${selectedTask.id}/doubao/import`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({
+          expectedRevision: selectedTask.draft.revision,
+          title: draftForm.title.trim(),
+          body: draftForm.body.trim(),
+          hashtags: parseHashtags(draftForm.hashtagsText),
+        }),
+      });
+      const body: unknown = await res.json();
+      if (res.status === 409) {
+        const parsedConflict = DraftRevisionConflictErrorSchema.safeParse(body);
+        if (parsedConflict.success) {
+          setConflictState(parsedConflict.data);
+          setFeedback({
+            kind: "err",
+            text: `回填时检测到多端冲突（rev ${parsedConflict.data.clientRevision} < ${parsedConflict.data.serverRevision}），回填内容已存为 conflict_backup。`,
+          });
+          await openTaskDetail(selectedTask.id);
+          return;
+        }
+      }
+      if (!res.ok) {
+        const err = GenericApiErrorSchema.safeParse(body);
+        setFeedback({ kind: "err", text: err.success ? err.data.message : "回填豆包成稿失败" });
+        return;
+      }
+      const imported = ImportDoubaoCopyResponseSchema.parse(body);
+      setConflictState(null);
+      await openTaskDetail(selectedTask.id);
+      setFeedback({
+        kind: "ok",
+        text: `已回填豆包成稿并生成不可变快照 v${imported.version.versionNo}（doubao_import）`,
+      });
+      await loadTasks();
     } finally {
       setSaving(false);
     }
@@ -673,6 +772,73 @@ export function TasksWorkbench() {
               </div>
             ) : null}
 
+            <div className="space-y-2.5 rounded-md border border-indigo-200 bg-indigo-50/30 p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-slate-900">豆包写稿指令交接（P1B-04）</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={selectedTemplateId}
+                    onChange={(e) => setSelectedTemplateId(e.target.value)}
+                    className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                  >
+                    <option value="">默认写稿模板（账号默认 / 内置 PRD 5.1）</option>
+                    {writingTemplates
+                      .filter(
+                        (t) => t.isGlobal || t.boundAccountIds.includes(selectedTask.accountId),
+                      )
+                      .map((tpl) => (
+                        <option key={tpl.id} value={tpl.id}>
+                          {tpl.name} (v{tpl.latestVersionNo})
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handlePrepareDoubaoPrompt()}
+                    className="rounded bg-indigo-700 px-3 py-1 font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+                  >
+                    准备豆包指令
+                  </button>
+                  {selectedTask.draft.doubaoPromptRendered ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedTask.draft.doubaoPromptRendered) {
+                          void navigator.clipboard?.writeText(
+                            selectedTask.draft.doubaoPromptRendered,
+                          );
+                          setFeedback({
+                            kind: "ok",
+                            text: "已复制豆包指令到剪贴板，可前往豆包写稿后粘贴回下方编辑框。",
+                          });
+                        }
+                      }}
+                      className="rounded border border-indigo-300 bg-white px-2.5 py-1 font-medium text-indigo-800 hover:bg-indigo-50"
+                    >
+                      复制指令
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              {selectedTask.draft.doubaoPromptRendered ? (
+                <div className="space-y-1">
+                  {selectedTask.draft.batchToken ? (
+                    <p className="font-mono text-[11px] text-indigo-800">
+                      任务标识：{selectedTask.draft.batchToken}
+                    </p>
+                  ) : null}
+                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded border border-indigo-100 bg-white p-2.5 font-mono text-[11px] text-slate-700">
+                    {selectedTask.draft.doubaoPromptRendered}
+                  </pre>
+                </div>
+              ) : (
+                <p className="text-slate-500">
+                  点击「准备豆包指令」将按账号快照、本篇事实与锁定参考文渲染完整指令并持久化保存。
+                </p>
+              )}
+            </div>
+
             {conflictState ? (
               <div className="space-y-2 rounded-md border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-900">
                 <p className="font-semibold">
@@ -766,6 +932,14 @@ export function TasksWorkbench() {
                   className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
                 >
                   {saving ? "保存中..." : `保存草稿（基于 rev ${selectedTask.draft.revision}）`}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || !draftForm.title.trim() || !draftForm.body.trim()}
+                  onClick={() => void handleImportDoubaoCopy()}
+                  className="rounded-md bg-indigo-700 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-800 disabled:opacity-40"
+                >
+                  回填为豆包成稿快照
                 </button>
                 <button
                   type="button"
