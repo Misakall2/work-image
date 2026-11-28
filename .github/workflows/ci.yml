@@ -292,3 +292,4 @@ jobs:
           pnpm auth:test
           pnpm accounts:test
           pnpm reference-posts:test
+          pnpm tasks:test

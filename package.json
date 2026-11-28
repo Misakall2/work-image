@@ -23,6 +23,7 @@
     "auth:test": "pnpm --filter @work-image/api auth:test",
     "accounts:test": "pnpm --filter @work-image/api accounts:test",
     "reference-posts:test": "pnpm --filter @work-image/api reference-posts:test",
+    "tasks:test": "pnpm --filter @work-image/api tasks:test",
     "db:migrate": "pnpm --filter @work-image/db migrate",
     "db:reset": "pnpm --filter @work-image/db reset",
     "db:migrate:test": "pnpm --filter @work-image/db migrate:test",

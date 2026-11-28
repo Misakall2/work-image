@@ -24,6 +24,12 @@ export default function AccountsPage() {
           >
             参考作品库
           </Link>
+          <Link
+            href="/tasks"
+            className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            任务与草稿
+          </Link>
           <Link href="/login" className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50">
             登录与会话
           </Link>
