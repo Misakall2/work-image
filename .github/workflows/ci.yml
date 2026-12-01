@@ -294,3 +294,4 @@ jobs:
           pnpm reference-posts:test
           pnpm tasks:test
           pnpm templates-doubao:test
+          pnpm checks:test
