@@ -37,6 +37,12 @@ export default function TasksPage() {
             参考作品库
           </Link>
           <Link
+            href="/templates"
+            className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            模板与指令
+          </Link>
+          <Link
             href="/login"
             className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
           >

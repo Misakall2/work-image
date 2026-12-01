@@ -30,6 +30,12 @@ export default function AccountsPage() {
           >
             任务与草稿
           </Link>
+          <Link
+            href="/templates"
+            className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            模板与指令
+          </Link>
           <Link href="/login" className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50">
             登录与会话
           </Link>

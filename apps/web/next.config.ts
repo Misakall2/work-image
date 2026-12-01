@@ -38,6 +38,14 @@ const nextConfig: NextConfig = {
         source: "/api/tasks/:path*",
         destination: `${apiInternalUrl}/api/tasks/:path*`,
       },
+      {
+        source: "/api/templates",
+        destination: `${apiInternalUrl}/api/templates`,
+      },
+      {
+        source: "/api/templates/:path*",
+        destination: `${apiInternalUrl}/api/templates/:path*`,
+      },
     ];
   },
 };

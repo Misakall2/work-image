@@ -21,12 +21,16 @@ import { createAuthGuards } from "./auth/guards.js";
 import { registerAuthModule } from "./auth/plugin.js";
 import { LoginRateLimiter } from "./auth/rate-limit.js";
 import { type AuthConfig, AuthService } from "./auth/service.js";
+import { registerDoubaoRoutes } from "./doubao/routes.js";
+import { DoubaoHandoffService } from "./doubao/service.js";
 import { registerErrorHandler } from "./errors.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
 import { registerReferencePostsRoutes } from "./reference-posts/routes.js";
 import { ReferencePostsService } from "./reference-posts/service.js";
 import { registerTasksRoutes } from "./tasks/routes.js";
 import { TasksService } from "./tasks/service.js";
+import { registerTemplatesRoutes } from "./templates/routes.js";
+import { TemplatesService } from "./templates/service.js";
 
 const SAFE_REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -140,6 +144,8 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const accountsService = options.db ? new AccountsService(options.db) : null;
   const referencePostsService = options.db ? new ReferencePostsService(options.db) : null;
   const tasksService = options.db ? new TasksService(options.db) : null;
+  const templatesService = options.db ? new TemplatesService(options.db) : null;
+  const doubaoService = options.db ? new DoubaoHandoffService(options.db) : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -166,6 +172,16 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerTasksRoutes(app, {
     tasksService,
+    authGuards,
+  });
+
+  registerTemplatesRoutes(app, {
+    templatesService,
+    authGuards,
+  });
+
+  registerDoubaoRoutes(app, {
+    doubaoService,
     authGuards,
   });
 
