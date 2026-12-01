@@ -46,6 +46,14 @@ const nextConfig: NextConfig = {
         source: "/api/templates/:path*",
         destination: `${apiInternalUrl}/api/templates/:path*`,
       },
+      {
+        source: "/api/risk-word-rules",
+        destination: `${apiInternalUrl}/api/risk-word-rules`,
+      },
+      {
+        source: "/api/risk-word-rules/:path*",
+        destination: `${apiInternalUrl}/api/risk-word-rules/:path*`,
+      },
     ];
   },
 };

@@ -21,6 +21,8 @@ import { createAuthGuards } from "./auth/guards.js";
 import { registerAuthModule } from "./auth/plugin.js";
 import { LoginRateLimiter } from "./auth/rate-limit.js";
 import { type AuthConfig, AuthService } from "./auth/service.js";
+import { registerCopyChecksRoutes } from "./checks/routes.js";
+import { CopyChecksService } from "./checks/service.js";
 import { registerDoubaoRoutes } from "./doubao/routes.js";
 import { DoubaoHandoffService } from "./doubao/service.js";
 import { registerErrorHandler } from "./errors.js";
@@ -146,6 +148,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const tasksService = options.db ? new TasksService(options.db) : null;
   const templatesService = options.db ? new TemplatesService(options.db) : null;
   const doubaoService = options.db ? new DoubaoHandoffService(options.db) : null;
+  const copyChecksService = options.db ? new CopyChecksService(options.db) : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -182,6 +185,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerDoubaoRoutes(app, {
     doubaoService,
+    authGuards,
+  });
+
+  registerCopyChecksRoutes(app, {
+    copyChecksService,
     authGuards,
   });
 

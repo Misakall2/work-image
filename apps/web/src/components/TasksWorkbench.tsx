@@ -5,6 +5,9 @@ import {
   AccountListResponseSchema,
   type AuthSessionResponse,
   AuthSessionResponseSchema,
+  type CheckRun,
+  CheckRunListResponseSchema,
+  CheckRunResponseSchema,
   type CopyVersionKind,
   CreateTaskCopyVersionResponseSchema,
   type DraftRevisionConflictError,
@@ -121,6 +124,7 @@ export function TasksWorkbench() {
   const [statusFilter, setStatusFilter] = useState<"" | TaskWorkStatus>("");
 
   const [selectedTask, setSelectedTask] = useState<TaskDetail | null>(null);
+  const [checkRuns, setCheckRuns] = useState<CheckRun[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [createForm, setCreateForm] = useState<CreateTaskFormState>(EMPTY_CREATE_FORM);
@@ -197,6 +201,18 @@ export function TasksWorkbench() {
     }
   }, [platformFilter, accountFilter, statusFilter, searchQuery]);
 
+  const loadCheckRuns = useCallback(async (taskId: string) => {
+    const res = await fetch(`/api/tasks/${taskId}/checks`, {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const parsed = CheckRunListResponseSchema.safeParse(await res.json());
+    if (parsed.success) {
+      setCheckRuns(parsed.data.items);
+    }
+  }, []);
+
   const openTaskDetail = useCallback(async (taskId: string) => {
     setDetailLoading(true);
     setConflictState(null);
@@ -216,11 +232,12 @@ export function TasksWorkbench() {
           body: detail.draft.body,
           hashtagsText: detail.draft.hashtags.join(" "),
         });
+        await loadCheckRuns(detail.id);
       }
     } finally {
       setDetailLoading(false);
     }
-  }, []);
+  }, [loadCheckRuns]);
 
   useEffect(() => {
     let active = true;
@@ -374,7 +391,7 @@ export function TasksWorkbench() {
         kind: "ok",
         text: `草稿已保存（rev ${saved.draft.revision} · SHA-256 ${saved.draft.contentHash.slice(0, 10)}...）`,
       });
-      await loadTasks();
+      await Promise.all([loadTasks(), loadCheckRuns(selectedTask.id)]);
     } catch {
       setFeedback({ kind: "err", text: "网络异常，保存草稿失败" });
     } finally {
@@ -460,6 +477,65 @@ export function TasksWorkbench() {
         text: `已回填豆包成稿并生成不可变快照 v${imported.version.versionNo}（doubao_import）`,
       });
       await loadTasks();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRunBuiltinCheck() {
+    if (!csrfToken || !selectedTask) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/tasks/${selectedTask.id}/checks/builtin`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({ charLimit: 900 }),
+      });
+      const body: unknown = await res.json();
+      if (!res.ok) {
+        const err = GenericApiErrorSchema.safeParse(body);
+        setFeedback({ kind: "err", text: err.success ? err.data.message : "运行内置检查失败" });
+        return;
+      }
+      const run = CheckRunResponseSchema.parse(body).checkRun;
+      await loadCheckRuns(selectedTask.id);
+      setFeedback({
+        kind: run.status === "blocked" ? "err" : "ok",
+        text: `内置检查完成（状态：${run.status}，正文 ${run.charCount ?? 0} 字，重复率 ${((run.dupRatio ?? 0) * 100).toFixed(1)}%）`,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRecordLingkeManual() {
+    if (!csrfToken || !selectedTask) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/tasks/${selectedTask.id}/checks/lingke-manual`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({
+          status: "passed",
+          note: "已复制正文至零客手动复查通过（ADR-0001 降级路径）",
+        }),
+      });
+      if (!res.ok) return;
+      await loadCheckRuns(selectedTask.id);
+      setFeedback({
+        kind: "ok",
+        text: "已记录本版零客手动复查通过（强绑定当前正文 content_hash，后续改字自动失效）",
+      });
     } finally {
       setSaving(false);
     }
@@ -950,6 +1026,126 @@ export function TasksWorkbench() {
                   生成不可变版本快照
                 </button>
               </div>
+            </div>
+
+            <div className="space-y-3 border-t border-slate-100 pt-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-slate-900">
+                  内置文案检查与零客复查（P1C-01 · 强绑定 content_hash）
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleRunBuiltinCheck()}
+                    className="rounded bg-emerald-700 px-3 py-1 font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    运行内置检查
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(selectedTask.draft.body);
+                      void handleRecordLingkeManual();
+                    }}
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    复制正文并记零客手动通过
+                  </button>
+                  <Link href="/rules" className="text-slate-500 underline hover:text-slate-900">
+                    维护风险词表
+                  </Link>
+                </div>
+              </div>
+              {checkRuns.length === 0 ? (
+                <p className="text-slate-500">
+                  尚无检查记录。保存草稿后点击「运行内置检查」查看字数、待填、风险词与 5% 查重报告。
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {checkRuns.slice(0, 5).map((run) => (
+                    <li
+                      key={run.id}
+                      className={`rounded border p-3 ${
+                        run.isStale
+                          ? "border-slate-200 bg-slate-50/70 opacity-75"
+                          : run.status === "blocked"
+                            ? "border-rose-300 bg-rose-50/40"
+                            : run.status === "warn"
+                              ? "border-amber-300 bg-amber-50/40"
+                              : "border-emerald-300 bg-emerald-50/40"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-white">
+                            {run.checkType === "builtin" ? "内置检查" : "零客手动复查"}
+                          </span>
+                          <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] ring-1 ring-slate-200">
+                            {run.status}
+                          </span>
+                          {run.isStale ? (
+                            <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-medium text-rose-800">
+                              已过期（正文已改动，需重查）
+                            </span>
+                          ) : (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800">
+                              匹配当前版本
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-400">
+                          {new Date(run.createdAt).toLocaleString("zh-CN")}
+                        </span>
+                      </div>
+                      {run.checkType === "builtin" ? (
+                        <div className="mt-2 space-y-1 text-slate-700">
+                          <p>
+                            正文可见字数：<strong>{run.charCount ?? 0}</strong> /{" "}
+                            {run.sanitizedResult.charLimit ?? 900} · 待填命中：
+                            <strong>{run.placeholderHits.length}</strong> · 风险词命中：
+                            <strong>{run.riskHits.length}</strong> · 内部并集重复率：
+                            <strong>
+                              {run.dupNumerator ?? 0}/{run.dupDenominator ?? 0}（
+                              {((run.dupRatio ?? 0) * 100).toFixed(1)}%）
+                            </strong>
+                          </p>
+                          {run.placeholderHits.length > 0 ? (
+                            <p className="text-rose-700">
+                              待填定位：{run.placeholderHits.map((h) => h.sentence).join("；")}
+                            </p>
+                          ) : null}
+                          {run.riskHits.length > 0 ? (
+                            <p className="text-rose-700">
+                              风险词：
+                              {run.riskHits
+                                .map(
+                                  (h) =>
+                                    `[${h.severity === "must_fix" ? "必改" : "语境"}] ${h.word}（${h.reason}）`,
+                                )
+                                .join("；")}
+                            </p>
+                          ) : null}
+                          {run.dupMatches.length > 0 ? (
+                            <p className="text-amber-800">
+                              重合片段：
+                              {run.dupMatches
+                                .slice(0, 3)
+                                .map((m) => `「${m.matchedText}」← ${m.sourceTitle}`)
+                                .join("；")}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p className="mt-1.5 text-slate-600">
+                          {run.sanitizedResult.manualNote || "零客手动复查已登记"}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-xs">

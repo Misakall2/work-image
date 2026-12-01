@@ -43,6 +43,12 @@ export default function TasksPage() {
             模板与指令
           </Link>
           <Link
+            href="/rules"
+            className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            风险词规则
+          </Link>
+          <Link
             href="/login"
             className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
           >
