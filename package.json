@@ -26,6 +26,7 @@
     "tasks:test": "pnpm --filter @work-image/api tasks:test",
     "templates-doubao:test": "pnpm --filter @work-image/api templates-doubao:test",
     "checks:test": "pnpm --filter @work-image/api checks:test",
+    "quotes:test": "pnpm --filter @work-image/api quotes:test",
     "db:migrate": "pnpm --filter @work-image/db migrate",
     "db:reset": "pnpm --filter @work-image/db reset",
     "db:migrate:test": "pnpm --filter @work-image/db migrate:test",

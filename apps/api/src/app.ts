@@ -27,6 +27,8 @@ import { registerDoubaoRoutes } from "./doubao/routes.js";
 import { DoubaoHandoffService } from "./doubao/service.js";
 import { registerErrorHandler } from "./errors.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
+import { registerQuotesRoutes } from "./quotes/routes.js";
+import { QuotesService } from "./quotes/service.js";
 import { registerReferencePostsRoutes } from "./reference-posts/routes.js";
 import { ReferencePostsService } from "./reference-posts/service.js";
 import { registerTasksRoutes } from "./tasks/routes.js";
@@ -149,6 +151,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const templatesService = options.db ? new TemplatesService(options.db) : null;
   const doubaoService = options.db ? new DoubaoHandoffService(options.db) : null;
   const copyChecksService = options.db ? new CopyChecksService(options.db) : null;
+  const quotesService = options.db ? new QuotesService(options.db) : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -190,6 +193,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerCopyChecksRoutes(app, {
     copyChecksService,
+    authGuards,
+  });
+
+  registerQuotesRoutes(app, {
+    quotesService,
     authGuards,
   });
 

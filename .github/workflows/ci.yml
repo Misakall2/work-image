@@ -295,3 +295,4 @@ jobs:
           pnpm tasks:test
           pnpm templates-doubao:test
           pnpm checks:test
+          pnpm quotes:test
