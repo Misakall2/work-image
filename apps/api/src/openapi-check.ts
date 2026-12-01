@@ -55,6 +55,11 @@ async function main(): Promise<void> {
       "/api/tasks/{taskId}/checks/builtin",
       "/api/tasks/{taskId}/checks/lingke-manual",
       "/api/tasks/{taskId}/checks/{checkRunId}/overrides",
+      "/api/tasks/{taskId}/quotes",
+      "/api/tasks/{taskId}/quotes/import-presets",
+      "/api/tasks/{taskId}/quotes/items",
+      "/api/tasks/{taskId}/quotes/items/{itemId}",
+      "/api/tasks/{taskId}/quotes/verify-copy",
     ]) {
       if (!spec.paths?.[requiredPath]) {
         throw new Error(`Missing required OpenAPI path: ${requiredPath}`);

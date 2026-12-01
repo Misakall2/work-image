@@ -23,6 +23,8 @@ import {
   TaskDetailResponseSchema,
   type TaskImageMode,
   TaskListResponseSchema,
+  type TaskQuoteState,
+  TaskQuoteStateResponseSchema,
   type TaskSummary,
   type TaskWorkStatus,
   TemplateListResponseSchema,
@@ -125,6 +127,12 @@ export function TasksWorkbench() {
 
   const [selectedTask, setSelectedTask] = useState<TaskDetail | null>(null);
   const [checkRuns, setCheckRuns] = useState<CheckRun[]>([]);
+  const [quoteState, setQuoteState] = useState<TaskQuoteState | null>(null);
+  const [newQuoteName, setNewQuoteName] = useState("");
+  const [newQuoteUnit, setNewQuoteUnit] = useState("元/平");
+  const [newQuoteAmount, setNewQuoteAmount] = useState("");
+  const [newQuoteScope, setNewQuoteScope] = useState("");
+  const [editingAmounts, setEditingAmounts] = useState<Record<string, string>>({});
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [createForm, setCreateForm] = useState<CreateTaskFormState>(EMPTY_CREATE_FORM);
@@ -213,6 +221,23 @@ export function TasksWorkbench() {
     }
   }, []);
 
+  const loadQuoteState = useCallback(async (taskId: string) => {
+    const res = await fetch(`/api/tasks/${taskId}/quotes`, {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const parsed = TaskQuoteStateResponseSchema.safeParse(await res.json());
+    if (parsed.success) {
+      setQuoteState(parsed.data.quoteState);
+      const map: Record<string, string> = {};
+      for (const item of parsed.data.quoteState.items) {
+        map[item.id] = item.amount ?? "";
+      }
+      setEditingAmounts(map);
+    }
+  }, []);
+
   const openTaskDetail = useCallback(async (taskId: string) => {
     setDetailLoading(true);
     setConflictState(null);
@@ -232,12 +257,12 @@ export function TasksWorkbench() {
           body: detail.draft.body,
           hashtagsText: detail.draft.hashtags.join(" "),
         });
-        await loadCheckRuns(detail.id);
+        await Promise.all([loadCheckRuns(detail.id), loadQuoteState(detail.id)]);
       }
     } finally {
       setDetailLoading(false);
     }
-  }, [loadCheckRuns]);
+  }, [loadCheckRuns, loadQuoteState]);
 
   useEffect(() => {
     let active = true;
@@ -536,6 +561,162 @@ export function TasksWorkbench() {
         kind: "ok",
         text: "已记录本版零客手动复查通过（强绑定当前正文 content_hash，后续改字自动失效）",
       });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function syncQuoteResponse(next: TaskQuoteState) {
+    setQuoteState(next);
+    const map: Record<string, string> = {};
+    for (const item of next.items) {
+      map[item.id] = item.amount ?? "";
+    }
+    setEditingAmounts(map);
+  }
+
+  async function handleImportQuotePresets() {
+    if (!csrfToken || !selectedTask) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/tasks/${selectedTask.id}/quotes/import-presets`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({}),
+      });
+      const body: unknown = await res.json();
+      if (!res.ok) {
+        const err = GenericApiErrorSchema.safeParse(body);
+        setFeedback({ kind: "err", text: err.success ? err.data.message : "导入预设失败" });
+        return;
+      }
+      const next = TaskQuoteStateResponseSchema.parse(body).quoteState;
+      syncQuoteResponse(next);
+      setFeedback({
+        kind: "ok",
+        text: `已导入账号报价预设（金额强制为空，报价版本升至 v${next.quoteVersion}）`,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAddQuoteItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!csrfToken || !selectedTask) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/tasks/${selectedTask.id}/quotes/items`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({
+          itemName: newQuoteName.trim(),
+          unit: newQuoteUnit.trim(),
+          amount: newQuoteAmount.trim() || null,
+          scopeNote: newQuoteScope.trim() || null,
+        }),
+      });
+      const body: unknown = await res.json();
+      if (!res.ok) {
+        const err = GenericApiErrorSchema.safeParse(body);
+        setFeedback({ kind: "err", text: err.success ? err.data.message : "新增报价项失败" });
+        return;
+      }
+      const next = TaskQuoteStateResponseSchema.parse(body).quoteState;
+      syncQuoteResponse(next);
+      setNewQuoteName("");
+      setNewQuoteAmount("");
+      setNewQuoteScope("");
+      setFeedback({ kind: "ok", text: `已新增报价项，报价版本递增至 v${next.quoteVersion}` });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveQuoteItemAmount(itemId: string) {
+    if (!csrfToken || !selectedTask) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const rawAmount = (editingAmounts[itemId] ?? "").trim();
+      const res = await fetch(`/api/tasks/${selectedTask.id}/quotes/items/${itemId}`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({ amount: rawAmount || null }),
+      });
+      const body: unknown = await res.json();
+      if (!res.ok) {
+        const err = GenericApiErrorSchema.safeParse(body);
+        setFeedback({ kind: "err", text: err.success ? err.data.message : "更新报价金额失败" });
+        return;
+      }
+      const next = TaskQuoteStateResponseSchema.parse(body).quoteState;
+      syncQuoteResponse(next);
+      setFeedback({
+        kind: "ok",
+        text: `已更新金额，报价版本递增至 v${next.quoteVersion}（既有核价与涉价图已自动标为待复核）`,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteQuoteItem(itemId: string) {
+    if (!csrfToken || !selectedTask) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/tasks/${selectedTask.id}/quotes/items/${itemId}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "x-csrf-token": csrfToken },
+      });
+      if (!res.ok) return;
+      const next = TaskQuoteStateResponseSchema.parse(await res.json()).quoteState;
+      syncQuoteResponse(next);
+      setFeedback({ kind: "ok", text: `已删除报价项，报价版本递增至 v${next.quoteVersion}` });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleVerifyCopyQuotes() {
+    if (!csrfToken || !selectedTask || !quoteState) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/tasks/${selectedTask.id}/quotes/verify-copy`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrfToken,
+        },
+        body: JSON.stringify({ expectedQuoteVersion: quoteState.quoteVersion }),
+      });
+      const body: unknown = await res.json();
+      if (!res.ok) {
+        const err = GenericApiErrorSchema.safeParse(body);
+        setFeedback({ kind: "err", text: err.success ? err.data.message : "核价确认失败" });
+        return;
+      }
+      const next = TaskQuoteStateResponseSchema.parse(body).quoteState;
+      syncQuoteResponse(next);
+      setFeedback({ kind: "ok", text: `已确认本篇正文与报价版本 v${next.quoteVersion} 一致` });
     } finally {
       setSaving(false);
     }
@@ -1147,6 +1328,153 @@ export function TasksWorkbench() {
                 </ul>
               )}
             </div>
+
+            {quoteState ? (
+              <div className="space-y-3 border-t border-slate-100 pt-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-sm font-medium text-slate-900">
+                      本篇报价明细与版本联动（P1C-02）
+                    </h3>
+                    <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-white">
+                      quote v{quoteState.quoteVersion}
+                    </span>
+                    {quoteState.isCopyQuoteStale ? (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
+                        正文待核价
+                      </span>
+                    ) : quoteState.items.length > 0 ? (
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800">
+                        正文已核价 v{quoteState.quoteVerifiedVersion}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {quoteState.accountPresets.length > 0 ? (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleImportQuotePresets()}
+                        className="rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        导入账号预设（空金额起步）
+                      </button>
+                    ) : null}
+                    {quoteState.items.length > 0 ? (
+                      <button
+                        type="button"
+                        disabled={saving || quoteState.unfilledAmountCount > 0}
+                        onClick={() => void handleVerifyCopyQuotes()}
+                        className="rounded bg-slate-900 px-2.5 py-1 font-medium text-white hover:bg-slate-800 disabled:opacity-40"
+                      >
+                        确认正文与 v{quoteState.quoteVersion} 一致
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                {quoteState.staleQuoteSlots.length > 0 ? (
+                  <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+                    检测到 {quoteState.staleQuoteSlots.length}{" "}
+                    张涉价图片落后于当前报价版本 v{quoteState.quoteVersion}
+                    ，已自动标记需复核（未涉价空间底图不受影响）。
+                  </p>
+                ) : null}
+
+                {quoteState.items.length > 0 ? (
+                  <ul className="divide-y divide-slate-100 rounded border border-slate-200">
+                    {quoteState.items.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-medium text-slate-900">{item.itemName}</span>
+                          <span className="ml-1.5 text-slate-500">({item.unit})</span>
+                          {item.scopeNote ? (
+                            <span className="ml-1.5 text-slate-400">· {item.scopeNote}</span>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={editingAmounts[item.id] ?? ""}
+                            onChange={(e) =>
+                              setEditingAmounts({ ...editingAmounts, [item.id]: e.target.value })
+                            }
+                            placeholder="待填金额"
+                            className="w-24 rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => void handleSaveQuoteItemAmount(item.id)}
+                            className="rounded border border-slate-300 bg-white px-2 py-1 text-slate-700 hover:bg-slate-50"
+                          >
+                            保存
+                          </button>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => void handleDeleteQuoteItem(item.id)}
+                            className="text-rose-600 hover:underline"
+                          >
+                            删
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-slate-500">
+                    当前无报价项（无价稿）。如需报价，可导入账号预设（金额为空）或在下方新增项目。
+                  </p>
+                )}
+
+                <form
+                  onSubmit={(e) => void handleAddQuoteItem(e)}
+                  className="grid grid-cols-12 gap-2 rounded bg-slate-50 p-2.5"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newQuoteName}
+                    onChange={(e) => setNewQuoteName(e.target.value)}
+                    placeholder="项目名（如卫生间贴砖）"
+                    className="col-span-4 rounded border border-slate-300 bg-white px-2 py-1"
+                  />
+                  <input
+                    type="text"
+                    value={newQuoteAmount}
+                    onChange={(e) => setNewQuoteAmount(e.target.value)}
+                    placeholder="金额（可空）"
+                    className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1 font-mono"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={newQuoteUnit}
+                    onChange={(e) => setNewQuoteUnit(e.target.value)}
+                    placeholder="单位"
+                    className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1"
+                  />
+                  <input
+                    type="text"
+                    value={newQuoteScope}
+                    onChange={(e) => setNewQuoteScope(e.target.value)}
+                    placeholder="范围说明"
+                    className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1"
+                  />
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="col-span-2 rounded bg-slate-800 px-2 py-1 font-medium text-white hover:bg-slate-700"
+                  >
+                    + 新增
+                  </button>
+                </form>
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-xs">
               <span className="font-medium text-slate-700">换账号复用同一选题：</span>
