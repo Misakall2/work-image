@@ -117,6 +117,9 @@ importers:
       dotenv:
         specifier: ^16.5.0
         version: 16.6.1
+      drizzle-orm:
+        specifier: ^0.43.1
+        version: 0.43.1(@types/pg@8.23.1)(pg@8.23.1)
       pg-boss:
         specifier: ^10.1.5
         version: 10.4.2

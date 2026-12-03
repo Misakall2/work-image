@@ -296,4 +296,6 @@ jobs:
           pnpm templates-doubao:test
           pnpm checks:test
           pnpm quotes:test
+          pnpm images:test
           pnpm worker:relay:test
+          pnpm worker:queue:test
