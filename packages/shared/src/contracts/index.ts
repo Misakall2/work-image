@@ -10,3 +10,4 @@ export * from "./doubao.js";
 export * from "./checks.js";
 export * from "./quotes.js";
 export * from "./image-relay.js";
+export * from "./image-slots.js";
