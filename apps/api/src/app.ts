@@ -26,6 +26,8 @@ import { CopyChecksService } from "./checks/service.js";
 import { registerDoubaoRoutes } from "./doubao/routes.js";
 import { DoubaoHandoffService } from "./doubao/service.js";
 import { registerErrorHandler } from "./errors.js";
+import { registerImageSlotsRoutes } from "./images/routes.js";
+import { type EnqueueImageJobFn, ImageSlotsService } from "./images/service.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
 import { registerQuotesRoutes } from "./quotes/routes.js";
 import { QuotesService } from "./quotes/service.js";
@@ -50,6 +52,7 @@ export interface BuildAppOptions {
   db?: AppDatabase | null;
   authConfig?: Partial<AuthConfig>;
   loginRateLimiter?: LoginRateLimiter;
+  enqueueImageJob?: EnqueueImageJobFn;
   now?: () => Date;
 }
 
@@ -152,6 +155,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const doubaoService = options.db ? new DoubaoHandoffService(options.db) : null;
   const copyChecksService = options.db ? new CopyChecksService(options.db) : null;
   const quotesService = options.db ? new QuotesService(options.db) : null;
+  const imageSlotsService = options.db
+    ? new ImageSlotsService(options.db, options.enqueueImageJob)
+    : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -198,6 +204,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerQuotesRoutes(app, {
     quotesService,
+    authGuards,
+  });
+
+  registerImageSlotsRoutes(app, {
+    imageSlotsService,
     authGuards,
   });
 

@@ -9,13 +9,15 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/index.js",
     "check": "tsx src/index.ts --check",
-    "relay:test": "tsx src/relay/relay.integration.ts"
+    "relay:test": "tsx src/relay/relay.integration.ts",
+    "queue:test": "tsx src/jobs/queue.integration.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",
     "@work-image/db": "workspace:*",
     "@work-image/shared": "workspace:*",
     "dotenv": "^16.5.0",
+    "drizzle-orm": "^0.43.1",
     "pg-boss": "^10.1.5",
     "pino": "^9.7.0",
     "sharp": "^0.35.6",
