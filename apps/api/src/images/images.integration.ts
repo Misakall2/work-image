@@ -9,18 +9,23 @@ import {
   users,
 } from "@work-image/db";
 import {
+  ADR_0001_QUOTE_EDIT_NOTICE,
   AccountResponseSchema,
   AuthSecurityErrorSchema,
   AuthSessionResponseSchema,
+  type ImageComposeJobPayload,
   ImageGenerationAttemptResponseSchema,
   ImageSlotListResponseSchema,
   ImageSlotResponseSchema,
   TaskDetailResponseSchema,
+  TaskQuoteStateResponseSchema,
 } from "@work-image/shared";
 import { eq } from "drizzle-orm";
+import sharp from "sharp";
 import { buildApp } from "../app.js";
 import { parseAllowedOrigins, resolveCsrfHmacKey } from "../auth/csrf.js";
 import { hashPassword } from "../auth/password.js";
+import { InMemoryApiMediaStore } from "./media-store.js";
 
 function extractCookieValue(setCookieHeader: string | string[] | undefined, name: string): string {
   const list = Array.isArray(setCookieHeader)
@@ -50,6 +55,8 @@ async function main(): Promise<void> {
   const db = createDb(pool);
 
   const enqueuedAttemptIds: string[] = [];
+  const enqueuedComposeJobs: ImageComposeJobPayload[] = [];
+  const mediaStore = new InMemoryApiMediaStore();
 
   const app = buildApp({
     logLevel: "silent",
@@ -57,6 +64,10 @@ async function main(): Promise<void> {
     enqueueImageJob: async (payload) => {
       enqueuedAttemptIds.push(payload.attemptId);
     },
+    enqueueComposeJob: async (payload) => {
+      enqueuedComposeJobs.push(payload);
+    },
+    mediaStore,
     authConfig: {
       cookieName: "wi_session",
       cookieSecure: false,
@@ -146,7 +157,7 @@ async function main(): Promise<void> {
     });
     assert.equal(noCsrf.statusCode, 403);
     assert.equal(AuthSecurityErrorSchema.parse(noCsrf.json()).code, "CSRF_INVALID");
-    console.log("PASS [1/6]: /api/tasks/:taskId/image-slots enforces 401 and 403 CSRF_INVALID.");
+    console.log("PASS [1/11]: /api/tasks/:taskId/image-slots enforces 401 and 403 CSRF_INVALID.");
 
     // 2. Create parent `before` slot + child `after` slot
     const beforeSlot = ImageSlotResponseSchema.parse(
@@ -207,7 +218,7 @@ async function main(): Promise<void> {
     assert.equal(attDup.attemptId, att1.attemptId);
     assert.equal(attDup.reused, true);
     assert.equal(enqueuedAttemptIds.length, 1); // Did NOT enqueue a duplicate job!
-    console.log("PASS [2/6]: Double-click / refresh reused active attempt (202 -> 200 reused=true, single enqueue).");
+    console.log("PASS [2/11]: Double-click / refresh reused active attempt (202 -> 200 reused=true, single enqueue).");
 
     // 4. Simulate uncertain_timeout -> without forceNewAttempt returns 200 (requiresManualRetryConfirm=true);
     //    with forceNewAttempt=true creates attemptNo=2 (202 Accepted)
@@ -242,7 +253,7 @@ async function main(): Promise<void> {
     assert.notEqual(att2.idempotencyKey, att1.idempotencyKey);
     assert.equal(enqueuedAttemptIds.length, 2);
     console.log(
-      "PASS [3/6]: uncertain_timeout guarded against blind retry and allowed explicit forceNewAttempt=true (attemptNo=2).",
+      "PASS [3/11]: uncertain_timeout guarded against blind retry and allowed explicit forceNewAttempt=true (attemptNo=2).",
     );
 
     // 5. Editing slot prompt bumps generation_epoch 1 -> 2
@@ -257,7 +268,7 @@ async function main(): Promise<void> {
       ).json(),
     ).slot;
     assert.equal(updatedBefore.generationEpoch, 2);
-    console.log("PASS [4/6]: Updating slot prompt incremented generation_epoch 1 -> 2.");
+    console.log("PASS [4/11]: Updating slot prompt incremented generation_epoch 1 -> 2.");
 
     // 6. Selecting candidate asset A1 then switching to A2 on parent `before` slot cascades to child `after` slot!
     const [asset1, asset2] = await db
@@ -323,7 +334,7 @@ async function main(): Promise<void> {
     assert.equal(afterSlotRefetched.generationEpoch, 2);
     assert.equal(afterSlotRefetched.needsRecheck, true);
     console.log(
-      "PASS [5/6]: Switching parent before-slot asset bumped child after-slot epoch (1 -> 2) and flagged needs_recheck=true.",
+      "PASS [5/11]: Switching parent before-slot asset bumped child after-slot epoch (1 -> 2) and flagged needs_recheck=true.",
     );
 
     // 7. Cross-user isolation
@@ -341,8 +352,297 @@ async function main(): Promise<void> {
       payload: { endpointType: "generations", modelName: "gpt-image-1" },
     });
     assert.equal(crossSubmit.statusCode, 404);
-    console.log("PASS [6/6]: Cross-user isolation verified (404 on foreign task image slots & attempts).");
-    console.log("ALL 6 PG 16 IMAGE SLOTS & ATTEMPT IDEMPOTENCY CHECKS PASSED.");
+    console.log("PASS [6/11]: Cross-user isolation verified (404 on foreign task image slots & attempts).");
+
+    // 8. Private media upload rejects SVG disguise & accepts valid PNG; private media proxy enforces 401/404 & private no-store
+    const svgUpload = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/media/upload`,
+      headers: headersA,
+      payload: {
+        assetKind: "uploaded_quote_source",
+        base64Data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString("base64"),
+        filename: "fake.png",
+      },
+    });
+    assert.equal(svgUpload.statusCode, 400);
+
+    const validPng = await sharp({
+      create: { width: 800, height: 1000, channels: 3, background: { r: 245, g: 242, b: 235 } },
+    })
+      .png()
+      .toBuffer();
+
+    const uploadRes = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/media/upload`,
+      headers: headersA,
+      payload: {
+        assetKind: "uploaded_quote_source",
+        base64Data: validPng.toString("base64"),
+        filename: "source-quote.png",
+      },
+    });
+    assert.equal(uploadRes.statusCode, 201);
+    const uploadedQuoteSource = (uploadRes.json() as { asset: { id: string; width: number; height: number } }).asset;
+    assert.equal(uploadedQuoteSource.width, 800);
+    assert.equal(uploadedQuoteSource.height, 1000);
+
+    const proxyOk = await app.inject({
+      method: "GET",
+      url: `/api/tasks/${task.id}/media/${uploadedQuoteSource.id}/content`,
+      headers: { cookie: `wi_session=${cookieA}` },
+    });
+    assert.equal(proxyOk.statusCode, 200);
+    assert.equal(proxyOk.headers["content-type"], "image/png");
+    assert.equal(proxyOk.headers["cache-control"], "private, no-store");
+    assert.equal(Buffer.compare(proxyOk.rawPayload, validPng), 0);
+
+    const proxyUnauth = await app.inject({
+      method: "GET",
+      url: `/api/tasks/${task.id}/media/${uploadedQuoteSource.id}/content`,
+    });
+    assert.equal(proxyUnauth.statusCode, 401);
+
+    const proxyForeign = await app.inject({
+      method: "GET",
+      url: `/api/tasks/${task.id}/media/${uploadedQuoteSource.id}/content`,
+      headers: { cookie: `wi_session=${cookieB}` },
+    });
+    assert.equal(proxyForeign.statusCode, 404);
+    console.log("PASS [7/11]: Private media upload rejected SVG disguise & media proxy enforced 200/401/404 with private, no-store.");
+
+    // 9. render-quote-card blocks unfilled quote amounts (400), enqueues valid render (202), rejects stale expectedQuoteVersion (409)
+    const quoteCardSlot = ImageSlotResponseSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: `/api/tasks/${task.id}/image-slots`,
+          headers: headersA,
+          payload: { slotType: "quote_generated", sortOrder: 3 },
+        })
+      ).json(),
+    ).slot;
+
+    // Add quote item with empty amount first
+    const addedQuoteItemRes = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/quotes/items`,
+      headers: headersA,
+      payload: { itemName: "地砖铺贴人工", unit: "元/㎡", amount: null, scopeNote: "800x800瓷砖" },
+    });
+    assert.equal(addedQuoteItemRes.statusCode, 201);
+    const quoteItemId = TaskQuoteStateResponseSchema.parse(addedQuoteItemRes.json()).quoteState
+      .items[0]!.id;
+
+    const renderUnfilled = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${quoteCardSlot.id}/render-quote-card`,
+      headers: headersA,
+      payload: { config: { title: "贵阳报价清单" } },
+    });
+    assert.equal(renderUnfilled.statusCode, 400);
+
+    // Fill price -> quoteVersion increments
+    const filledRes = await app.inject({
+      method: "PATCH",
+      url: `/api/tasks/${task.id}/quotes/items/${quoteItemId}`,
+      headers: headersA,
+      payload: { amount: "68" },
+    });
+    assert.equal(filledRes.statusCode, 200);
+    const currentQuoteVersion = TaskQuoteStateResponseSchema.parse(filledRes.json()).quoteState
+      .quoteVersion;
+
+    const renderStaleVer = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${quoteCardSlot.id}/render-quote-card`,
+      headers: headersA,
+      payload: { config: { title: "旧版清单" }, expectedQuoteVersion: currentQuoteVersion - 1 },
+    });
+    assert.equal(renderStaleVer.statusCode, 409);
+
+    const renderCardOk = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${quoteCardSlot.id}/render-quote-card`,
+      headers: headersA,
+      payload: {
+        config: { title: "贵阳局改透明清单", theme: "warm_ivory" },
+        expectedQuoteVersion: currentQuoteVersion,
+      },
+    });
+    assert.equal(renderCardOk.statusCode, 202);
+    assert.equal(enqueuedComposeJobs.some((j) => j.kind === "quote_card" && j.slotId === quoteCardSlot.id), true);
+    console.log("PASS [8/11]: render-quote-card blocked empty amount (400), guarded stale version (409), and enqueued V3 card (202).");
+
+    // 10. render-quote-overlay & render-collage-cover enqueue image-compose jobs cleanly
+    const collageSlot = ImageSlotResponseSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: `/api/tasks/${task.id}/image-slots`,
+          headers: headersA,
+          payload: { slotType: "collage_cover", sortOrder: 0, isCover: true },
+        })
+      ).json(),
+    ).slot;
+
+    const overlayRes = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${afterSlot.id}/render-quote-overlay`,
+      headers: headersA,
+      payload: {
+        config: { baseAssetId: asset2!.id, position: "bottom_card", title: "参考价" },
+        expectedQuoteVersion: currentQuoteVersion,
+      },
+    });
+    assert.equal(overlayRes.statusCode, 202);
+
+    const collageRes = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${collageSlot.id}/render-collage-cover`,
+      headers: headersA,
+      payload: {
+        config: { beforeAssetId: asset1!.id, afterAssetId: asset2!.id, layout: "split_horizontal" },
+      },
+    });
+    assert.equal(collageRes.statusCode, 202);
+    assert.equal(enqueuedComposeJobs.some((j) => j.kind === "quote_overlay"), true);
+    assert.equal(enqueuedComposeJobs.some((j) => j.kind === "collage_cover"), true);
+    console.log("PASS [9/11]: render-quote-overlay & render-collage-cover validated assets and enqueued compose jobs (202).");
+
+    // 11. quote-edits submits idempotent edits attempt with preview-only regions & ADR-0001 notice
+    const quoteEditSlot = ImageSlotResponseSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: `/api/tasks/${task.id}/image-slots`,
+          headers: headersA,
+          payload: { slotType: "quote_edited", sortOrder: 4 },
+        })
+      ).json(),
+    ).slot;
+
+    const quoteEditPayload = {
+      sourceAssetId: uploadedQuoteSource.id,
+      modelName: "gpt-image-1",
+      regions: [
+        {
+          id: "row-tile",
+          label: "地砖铺贴人工",
+          x: 0.08,
+          y: 0.3,
+          width: 0.84,
+          height: 0.1,
+          originalText: "85 元/㎡",
+          targetText: "68 元/㎡",
+          quoteItemId,
+        },
+      ],
+      expectedQuoteVersion: currentQuoteVersion,
+    };
+
+    const quoteEdit1 = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${quoteEditSlot.id}/quote-edits`,
+      headers: headersA,
+      payload: quoteEditPayload,
+    });
+    assert.equal(quoteEdit1.statusCode, 202);
+    const quoteEdit1Body = quoteEdit1.json() as {
+      attemptId: string;
+      reused: boolean;
+      boundQuoteVersion: number;
+      experimentalRelayEditNotice: string;
+    };
+    assert.equal(quoteEdit1Body.reused, false);
+    assert.equal(quoteEdit1Body.boundQuoteVersion, currentQuoteVersion);
+    assert.equal(quoteEdit1Body.experimentalRelayEditNotice, ADR_0001_QUOTE_EDIT_NOTICE);
+
+    // Double-click same quote-edit request reuses active queued attempt (200 reused: true)
+    const quoteEdit2 = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${quoteEditSlot.id}/quote-edits`,
+      headers: headersA,
+      payload: quoteEditPayload,
+    });
+    assert.equal(quoteEdit2.statusCode, 200);
+    assert.equal((quoteEdit2.json() as { attemptId: string; reused: boolean }).reused, true);
+    assert.equal((quoteEdit2.json() as { attemptId: string }).attemptId, quoteEdit1Body.attemptId);
+    console.log("PASS [10/11]: quote-edits enforced idempotent edits lock (202 -> 200 reused=true) and returned ADR-0001 notice.");
+
+    // 12. One-shot full-image confirmation & quote_version drift invalidation (409)
+    const [quoteCardAsset] = await db
+      .insert(mediaAssets)
+      .values({
+        taskId: task.id,
+        ownerUserId: userA.id,
+        slotId: quoteCardSlot.id,
+        storageKey: "tasks/u/t/quote_card/v3.png",
+        sha256: "3".repeat(64),
+        mimeType: "image/png",
+        width: 1080,
+        height: 1440,
+        fileSize: 2048,
+        assetKind: "quote_card",
+        boundQuoteVersion: currentQuoteVersion,
+      })
+      .returning();
+    assert.ok(quoteCardAsset);
+
+    await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${quoteCardSlot.id}/select-asset`,
+      headers: headersA,
+      payload: { assetId: quoteCardAsset.id },
+    });
+
+    const confirmOk = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${quoteCardSlot.id}/confirm-full-image`,
+      headers: headersA,
+      payload: {
+        assetId: quoteCardAsset.id,
+        expectedQuoteVersion: currentQuoteVersion,
+        confirmCheckedTargetRows: true,
+        confirmCheckedOtherRowsAndLayout: true,
+      },
+    });
+    assert.equal(confirmOk.statusCode, 200);
+    const confirmBody = confirmOk.json() as {
+      slot: { needsRecheck: boolean };
+      asset: { fullImageConfirmedAt: string | null; fullImageConfirmedQuoteVersion: number | null };
+    };
+    assert.equal(confirmBody.slot.needsRecheck, false);
+    assert.ok(confirmBody.asset.fullImageConfirmedAt);
+    assert.equal(confirmBody.asset.fullImageConfirmedQuoteVersion, currentQuoteVersion);
+
+    // Edit price -> bumps quoteVersion, flags quoteCardSlot.needsRecheck = true, and blocks confirming stale asset with 409!
+    const bumpPriceRes = await app.inject({
+      method: "PATCH",
+      url: `/api/tasks/${task.id}/quotes/items/${quoteItemId}`,
+      headers: headersA,
+      payload: { amount: "75" },
+    });
+    assert.equal(bumpPriceRes.statusCode, 200);
+    const nextQuoteVersion = TaskQuoteStateResponseSchema.parse(bumpPriceRes.json()).quoteState
+      .quoteVersion;
+    assert.equal(nextQuoteVersion, currentQuoteVersion + 1);
+
+    const confirmStaleAsset = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${task.id}/image-slots/${quoteCardSlot.id}/confirm-full-image`,
+      headers: headersA,
+      payload: {
+        assetId: quoteCardAsset.id,
+        expectedQuoteVersion: nextQuoteVersion,
+        confirmCheckedTargetRows: true,
+        confirmCheckedOtherRowsAndLayout: true,
+      },
+    });
+    assert.equal(confirmStaleAsset.statusCode, 409);
+    console.log("PASS [11/11]: confirm-full-image confirmed V3 quote card and rejected stale asset confirmation (409) after price bump.");
+    console.log("ALL 11 PG 16 IMAGE SLOTS, QUOTE COMPOSE & MEDIA PROXY CHECKS PASSED.");
   } finally {
     await app.close();
     await pool.end();

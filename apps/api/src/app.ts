@@ -26,8 +26,13 @@ import { CopyChecksService } from "./checks/service.js";
 import { registerDoubaoRoutes } from "./doubao/routes.js";
 import { DoubaoHandoffService } from "./doubao/service.js";
 import { registerErrorHandler } from "./errors.js";
+import type { ApiMediaStore } from "./images/media-store.js";
 import { registerImageSlotsRoutes } from "./images/routes.js";
-import { type EnqueueImageJobFn, ImageSlotsService } from "./images/service.js";
+import {
+  type EnqueueComposeJobFn,
+  type EnqueueImageJobFn,
+  ImageSlotsService,
+} from "./images/service.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
 import { registerQuotesRoutes } from "./quotes/routes.js";
 import { QuotesService } from "./quotes/service.js";
@@ -53,6 +58,8 @@ export interface BuildAppOptions {
   authConfig?: Partial<AuthConfig>;
   loginRateLimiter?: LoginRateLimiter;
   enqueueImageJob?: EnqueueImageJobFn;
+  enqueueComposeJob?: EnqueueComposeJobFn;
+  mediaStore?: ApiMediaStore;
   now?: () => Date;
 }
 
@@ -156,7 +163,12 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const copyChecksService = options.db ? new CopyChecksService(options.db) : null;
   const quotesService = options.db ? new QuotesService(options.db) : null;
   const imageSlotsService = options.db
-    ? new ImageSlotsService(options.db, options.enqueueImageJob)
+    ? new ImageSlotsService(
+        options.db,
+        options.enqueueImageJob,
+        options.enqueueComposeJob,
+        options.mediaStore,
+      )
     : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
