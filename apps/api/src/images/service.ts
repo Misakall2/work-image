@@ -4,31 +4,45 @@ import {
   imageGenerationAttempts,
   mediaAssets,
   taskImageSlots,
+  taskQuoteItems,
   tasks,
 } from "@work-image/db";
 import {
+  ADR_0001_QUOTE_EDIT_NOTICE,
   type AllowedImageMime,
+  type ConfirmFullImageRequest,
   type CreateImageSlotRequest,
   type ImageAttemptEndpointType,
   type ImageAttemptStatus,
+  type ImageComposeJobPayload,
   type ImageGenerationAttemptResponse,
   type ImageGenerationAttemptSummary,
   type ImageGenerationJobPayload,
   type ImageSlotType,
   type MediaAssetSummary,
+  type QuoteEditRegion,
+  QuoteEditRegionSchema,
+  type RenderCollageCoverRequest,
+  type RenderQuoteCardRequest,
+  type RenderQuoteOverlayRequest,
   type SelectSlotAssetRequest,
   type SubmitImageAttemptRequest,
+  type SubmitQuoteEditRequest,
   type TaskImageSlot,
   type UpdateImageSlotRequest,
+  type UploadTaskMediaRequest,
 } from "@work-image/shared";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
 import { AppContractError } from "../errors.js";
+import { type ApiMediaStore, InMemoryApiMediaStore } from "./media-store.js";
 
 type SlotRow = typeof taskImageSlots.$inferSelect;
 type AttemptRow = typeof imageGenerationAttempts.$inferSelect;
 type AssetRow = typeof mediaAssets.$inferSelect;
 
 export type EnqueueImageJobFn = (payload: ImageGenerationJobPayload) => Promise<void>;
+export type EnqueueComposeJobFn = (payload: ImageComposeJobPayload) => Promise<void>;
 
 export function computePromptHash(renderedPrompt: string): string {
   return createHash("sha256").update(renderedPrompt, "utf8").digest("hex");
@@ -64,6 +78,7 @@ function getPgErrorCode(error: unknown): string | undefined {
 }
 
 function mapAssetRow(row: AssetRow): MediaAssetSummary {
+  const parsedRegions = z.array(QuoteEditRegionSchema).safeParse(row.quoteEditRegions);
   return {
     id: row.id,
     taskId: row.taskId,
@@ -77,6 +92,7 @@ function mapAssetRow(row: AssetRow): MediaAssetSummary {
     fileSize: row.fileSize,
     assetKind: row.assetKind,
     boundQuoteVersion: row.boundQuoteVersion,
+    quoteEditRegions: parsedRegions.success ? parsedRegions.data : [],
     fullImageConfirmedAt: row.fullImageConfirmedAt ? row.fullImageConfirmedAt.toISOString() : null,
     fullImageConfirmedQuoteVersion: row.fullImageConfirmedQuoteVersion,
     createdAt: row.createdAt.toISOString(),
@@ -134,10 +150,16 @@ function mapSlotRow(
 }
 
 export class ImageSlotsService {
+  private readonly mediaStore: ApiMediaStore;
+
   constructor(
     private readonly db: AppDatabase,
     private readonly enqueueJob?: EnqueueImageJobFn,
-  ) {}
+    private readonly enqueueComposeJob?: EnqueueComposeJobFn,
+    mediaStore?: ApiMediaStore,
+  ) {
+    this.mediaStore = mediaStore ?? new InMemoryApiMediaStore();
+  }
 
   private async ensureTaskOwned(ownerUserId: string, taskId: string): Promise<void> {
     const rows = await this.db
@@ -630,5 +652,585 @@ export class ImageSlotsService {
         requiresManualRetryConfirm: status === "uncertain_timeout",
       },
     };
+  }
+
+  async uploadMedia(
+    ownerUserId: string,
+    taskId: string,
+    input: UploadTaskMediaRequest,
+  ): Promise<MediaAssetSummary> {
+    await this.ensureTaskOwned(ownerUserId, taskId);
+
+    if (input.slotId) {
+      const slotRows = await this.db
+        .select({ id: taskImageSlots.id })
+        .from(taskImageSlots)
+        .where(
+          and(
+            eq(taskImageSlots.id, input.slotId),
+            eq(taskImageSlots.taskId, taskId),
+            eq(taskImageSlots.ownerUserId, ownerUserId),
+          ),
+        )
+        .limit(1);
+      if (!slotRows[0]) {
+        throw new AppContractError(404, "NOT_FOUND", "Target image slot not found");
+      }
+    }
+
+    const cleanBase64 = input.base64Data.replace(/^data:[^;]+;base64,/, "").trim();
+    const buffer = Buffer.from(cleanBase64, "base64");
+    const stored = await this.mediaStore.putValidatedImage({
+      ownerUserId,
+      taskId,
+      assetKind: input.assetKind,
+      buffer,
+    });
+
+    const inserted = await this.db
+      .insert(mediaAssets)
+      .values({
+        taskId,
+        ownerUserId,
+        slotId: input.slotId ?? null,
+        attemptId: null,
+        storageKey: stored.storageKey,
+        sha256: stored.sha256,
+        mimeType: stored.mimeType,
+        width: stored.width,
+        height: stored.height,
+        fileSize: stored.fileSize,
+        assetKind: input.assetKind,
+        boundQuoteVersion: null,
+        quoteEditRegions: [],
+        fullImageConfirmedAt: null,
+        fullImageConfirmedQuoteVersion: null,
+      })
+      .returning();
+
+    const created = inserted[0];
+    if (!created) {
+      throw new Error("Failed to insert uploaded media_assets row");
+    }
+    return mapAssetRow(created);
+  }
+
+  async getMediaContent(
+    ownerUserId: string,
+    taskId: string,
+    assetId: string,
+  ): Promise<{ buffer: Buffer; mimeType: AllowedImageMime; sha256: string }> {
+    const rows = await this.db
+      .select()
+      .from(mediaAssets)
+      .where(
+        and(
+          eq(mediaAssets.id, assetId),
+          eq(mediaAssets.taskId, taskId),
+          eq(mediaAssets.ownerUserId, ownerUserId),
+        ),
+      )
+      .limit(1);
+
+    const asset = rows[0];
+    if (!asset) {
+      throw new AppContractError(404, "NOT_FOUND", "Media asset not found");
+    }
+
+    const { buffer } = await this.mediaStore.getObjectBuffer(asset.storageKey);
+    return {
+      buffer,
+      mimeType: asset.mimeType as AllowedImageMime,
+      sha256: asset.sha256.trim(),
+    };
+  }
+
+  private async verifyQuotesReadyForCompose(
+    ownerUserId: string,
+    taskId: string,
+    expectedQuoteVersion?: number,
+  ): Promise<number> {
+    const taskRows = await this.db
+      .select({ id: tasks.id, quoteVersion: tasks.quoteVersion })
+      .from(tasks)
+      .where(and(eq(tasks.id, taskId), eq(tasks.ownerUserId, ownerUserId), isNull(tasks.deletedAt)))
+      .limit(1);
+    const task = taskRows[0];
+    if (!task) {
+      throw new AppContractError(404, "NOT_FOUND", "Task not found");
+    }
+    if (expectedQuoteVersion !== undefined && task.quoteVersion !== expectedQuoteVersion) {
+      throw new AppContractError(
+        409,
+        "CONFLICT",
+        `Quote version mismatch: expected ${expectedQuoteVersion}, current is ${task.quoteVersion}`,
+      );
+    }
+
+    const items = await this.db
+      .select({ amount: taskQuoteItems.amount })
+      .from(taskQuoteItems)
+      .where(and(eq(taskQuoteItems.taskId, taskId), eq(taskQuoteItems.ownerUserId, ownerUserId)));
+
+    if (items.length === 0) {
+      throw new AppContractError(
+        400,
+        "VALIDATION_ERROR",
+        "Add at least one quote item before rendering quote visuals",
+      );
+    }
+    const unfilledCount = items.filter((item) => item.amount === null || item.amount.trim() === "").length;
+    if (unfilledCount > 0) {
+      throw new AppContractError(
+        400,
+        "VALIDATION_ERROR",
+        `${unfilledCount} quote item(s) still have empty amount; fill all prices before rendering`,
+      );
+    }
+    return task.quoteVersion;
+  }
+
+  async renderQuoteCard(
+    ownerUserId: string,
+    taskId: string,
+    slotId: string,
+    input: RenderQuoteCardRequest,
+  ): Promise<{ slot: TaskImageSlot; quoteVersion: number; queued: boolean }> {
+    const quoteVersion = await this.verifyQuotesReadyForCompose(
+      ownerUserId,
+      taskId,
+      input.expectedQuoteVersion,
+    );
+
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      const slotRows = await tx
+        .select()
+        .from(taskImageSlots)
+        .where(
+          and(
+            eq(taskImageSlots.id, slotId),
+            eq(taskImageSlots.taskId, taskId),
+            eq(taskImageSlots.ownerUserId, ownerUserId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      const slot = slotRows[0];
+      if (!slot) {
+        throw new AppContractError(404, "NOT_FOUND", "Image slot not found");
+      }
+      if (slot.slotType !== "quote_generated") {
+        throw new AppContractError(
+          400,
+          "VALIDATION_ERROR",
+          `Slot type ${slot.slotType} cannot render quote_card (expected quote_generated)`,
+        );
+      }
+
+      await tx
+        .update(taskImageSlots)
+        .set({
+          slotVars: {
+            ...(slot.slotVars ?? {}),
+            quoteCardConfig: input.config,
+            requestedQuoteVersion: quoteVersion,
+          },
+          generationEpoch: slot.generationEpoch + 1,
+          updatedAt: now,
+        })
+        .where(eq(taskImageSlots.id, slot.id));
+    });
+
+    if (this.enqueueComposeJob) {
+      await this.enqueueComposeJob({
+        kind: "quote_card",
+        ownerUserId,
+        taskId,
+        slotId,
+        expectedQuoteVersion: quoteVersion,
+        config: input.config,
+      });
+    }
+
+    const slot = await this.getSlotDetail(ownerUserId, taskId, slotId);
+    return { slot, quoteVersion, queued: true };
+  }
+
+  async renderQuoteOverlay(
+    ownerUserId: string,
+    taskId: string,
+    slotId: string,
+    input: RenderQuoteOverlayRequest,
+  ): Promise<{ slot: TaskImageSlot; quoteVersion: number; queued: boolean }> {
+    const quoteVersion = await this.verifyQuotesReadyForCompose(
+      ownerUserId,
+      taskId,
+      input.expectedQuoteVersion,
+    );
+
+    const baseRows = await this.db
+      .select({ id: mediaAssets.id })
+      .from(mediaAssets)
+      .where(
+        and(
+          eq(mediaAssets.id, input.config.baseAssetId),
+          eq(mediaAssets.taskId, taskId),
+          eq(mediaAssets.ownerUserId, ownerUserId),
+        ),
+      )
+      .limit(1);
+    if (!baseRows[0]) {
+      throw new AppContractError(404, "NOT_FOUND", "Base media asset not found in this task");
+    }
+
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      const slotRows = await tx
+        .select()
+        .from(taskImageSlots)
+        .where(
+          and(
+            eq(taskImageSlots.id, slotId),
+            eq(taskImageSlots.taskId, taskId),
+            eq(taskImageSlots.ownerUserId, ownerUserId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      const slot = slotRows[0];
+      if (!slot) {
+        throw new AppContractError(404, "NOT_FOUND", "Image slot not found");
+      }
+
+      await tx
+        .update(taskImageSlots)
+        .set({
+          slotVars: {
+            ...(slot.slotVars ?? {}),
+            quoteOverlayConfig: input.config,
+            requestedQuoteVersion: quoteVersion,
+          },
+          generationEpoch: slot.generationEpoch + 1,
+          updatedAt: now,
+        })
+        .where(eq(taskImageSlots.id, slot.id));
+    });
+
+    if (this.enqueueComposeJob) {
+      await this.enqueueComposeJob({
+        kind: "quote_overlay",
+        ownerUserId,
+        taskId,
+        slotId,
+        expectedQuoteVersion: quoteVersion,
+        config: input.config,
+      });
+    }
+
+    const slot = await this.getSlotDetail(ownerUserId, taskId, slotId);
+    return { slot, quoteVersion, queued: true };
+  }
+
+  async renderCollageCover(
+    ownerUserId: string,
+    taskId: string,
+    slotId: string,
+    input: RenderCollageCoverRequest,
+  ): Promise<{ slot: TaskImageSlot; queued: boolean }> {
+    await this.ensureTaskOwned(ownerUserId, taskId);
+
+    const assetRows = await this.db
+      .select({ id: mediaAssets.id })
+      .from(mediaAssets)
+      .where(
+        and(
+          eq(mediaAssets.taskId, taskId),
+          eq(mediaAssets.ownerUserId, ownerUserId),
+          inArray(mediaAssets.id, [input.config.beforeAssetId, input.config.afterAssetId]),
+        ),
+      );
+    const foundIds = new Set(assetRows.map((r) => r.id));
+    if (!foundIds.has(input.config.beforeAssetId) || !foundIds.has(input.config.afterAssetId)) {
+      throw new AppContractError(
+        404,
+        "NOT_FOUND",
+        "Both beforeAssetId and afterAssetId must exist in this task",
+      );
+    }
+
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      const slotRows = await tx
+        .select()
+        .from(taskImageSlots)
+        .where(
+          and(
+            eq(taskImageSlots.id, slotId),
+            eq(taskImageSlots.taskId, taskId),
+            eq(taskImageSlots.ownerUserId, ownerUserId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      const slot = slotRows[0];
+      if (!slot) {
+        throw new AppContractError(404, "NOT_FOUND", "Image slot not found");
+      }
+      if (slot.slotType !== "collage_cover") {
+        throw new AppContractError(
+          400,
+          "VALIDATION_ERROR",
+          `Slot type ${slot.slotType} cannot render collage_cover`,
+        );
+      }
+
+      await tx
+        .update(taskImageSlots)
+        .set({
+          slotVars: {
+            ...(slot.slotVars ?? {}),
+            collageCoverConfig: input.config,
+          },
+          generationEpoch: slot.generationEpoch + 1,
+          updatedAt: now,
+        })
+        .where(eq(taskImageSlots.id, slot.id));
+    });
+
+    if (this.enqueueComposeJob) {
+      await this.enqueueComposeJob({
+        kind: "collage_cover",
+        ownerUserId,
+        taskId,
+        slotId,
+        config: input.config,
+      });
+    }
+
+    const slot = await this.getSlotDetail(ownerUserId, taskId, slotId);
+    return { slot, queued: true };
+  }
+
+  async submitQuoteEdit(
+    ownerUserId: string,
+    taskId: string,
+    slotId: string,
+    input: SubmitQuoteEditRequest,
+    requestId: string,
+  ): Promise<{
+    statusCode: 200 | 202;
+    body: ImageGenerationAttemptResponse & {
+      boundQuoteVersion: number;
+      quoteEditRegions: QuoteEditRegion[];
+      experimentalRelayEditNotice: string;
+    };
+  }> {
+    const quoteVersion = await this.verifyQuotesReadyForCompose(
+      ownerUserId,
+      taskId,
+      input.expectedQuoteVersion,
+    );
+
+    const sourceRows = await this.db
+      .select({ id: mediaAssets.id })
+      .from(mediaAssets)
+      .where(
+        and(
+          eq(mediaAssets.id, input.sourceAssetId),
+          eq(mediaAssets.taskId, taskId),
+          eq(mediaAssets.ownerUserId, ownerUserId),
+        ),
+      )
+      .limit(1);
+    if (!sourceRows[0]) {
+      throw new AppContractError(404, "NOT_FOUND", "Source quote image asset not found in this task");
+    }
+
+    const slotRows = await this.db
+      .select()
+      .from(taskImageSlots)
+      .where(
+        and(
+          eq(taskImageSlots.id, slotId),
+          eq(taskImageSlots.taskId, taskId),
+          eq(taskImageSlots.ownerUserId, ownerUserId),
+        ),
+      )
+      .limit(1);
+    const slot = slotRows[0];
+    if (!slot) {
+      throw new AppContractError(404, "NOT_FOUND", "Image slot not found");
+    }
+    if (slot.slotType !== "quote_edited") {
+      throw new AppContractError(
+        400,
+        "VALIDATION_ERROR",
+        `Slot type ${slot.slotType} cannot submit quote-edits (expected quote_edited)`,
+      );
+    }
+
+    const linesDesc = input.regions
+      .map((r, idx) => {
+        const origPart = r.originalText ? `原文本「${r.originalText}」改为` : "改为";
+        return `${idx + 1}. 区域(${r.label}, x=${r.x.toFixed(2)}, y=${r.y.toFixed(2)}, w=${r.width.toFixed(2)}, h=${r.height.toFixed(2)}): ${origPart}「${r.targetText}」`;
+      })
+      .join("\n");
+
+    const renderedPrompt = [
+      "请严格仅修改以下标定报价行文字与数字，保持其他所有行数字、单位、字体样式、表格线、背景和整体排版完全不变，不要添加任何框线或高亮标记：",
+      linesDesc,
+      input.extraInstruction ? `补充要求：${input.extraInstruction}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    await this.db
+      .update(taskImageSlots)
+      .set({
+        slotVars: {
+          ...(slot.slotVars ?? {}),
+          sourceAssetId: input.sourceAssetId,
+          quoteEditRegions: input.regions,
+          boundQuoteVersionAtSubmit: quoteVersion,
+        },
+        renderedPrompt,
+        updatedAt: new Date(),
+      })
+      .where(eq(taskImageSlots.id, slot.id));
+
+    const attemptOutcome = await this.submitAttempt(
+      ownerUserId,
+      taskId,
+      slotId,
+      {
+        endpointType: "edits",
+        modelName: input.modelName,
+        renderedPrompt,
+        refAssetId: input.sourceAssetId,
+        forceNewAttempt: input.forceNewAttempt,
+      },
+      requestId,
+    );
+
+    return {
+      statusCode: attemptOutcome.statusCode,
+      body: {
+        ...attemptOutcome.body,
+        boundQuoteVersion: quoteVersion,
+        quoteEditRegions: input.regions,
+        experimentalRelayEditNotice: ADR_0001_QUOTE_EDIT_NOTICE,
+      },
+    };
+  }
+
+  /**
+   * PRD §5.5 one-shot full-image confirmation for quote-bound assets.
+   * Rejects stale quote versions with 409 CONFLICT so outdated price visuals cannot be confirmed.
+   */
+  async confirmFullImage(
+    ownerUserId: string,
+    taskId: string,
+    slotId: string,
+    input: ConfirmFullImageRequest,
+  ): Promise<{ slot: TaskImageSlot; asset: MediaAssetSummary }> {
+    const now = new Date();
+    const updatedAsset = await this.db.transaction(async (tx) => {
+      const taskRows = await tx
+        .select({ id: tasks.id, quoteVersion: tasks.quoteVersion })
+        .from(tasks)
+        .where(and(eq(tasks.id, taskId), eq(tasks.ownerUserId, ownerUserId), isNull(tasks.deletedAt)))
+        .for("update")
+        .limit(1);
+      const task = taskRows[0];
+      if (!task) {
+        throw new AppContractError(404, "NOT_FOUND", "Task not found");
+      }
+
+      if (input.expectedQuoteVersion !== task.quoteVersion) {
+        throw new AppContractError(
+          409,
+          "CONFLICT",
+          `Quote version mismatch: expected ${input.expectedQuoteVersion}, current is ${task.quoteVersion}`,
+        );
+      }
+
+      const slotRows = await tx
+        .select()
+        .from(taskImageSlots)
+        .where(
+          and(
+            eq(taskImageSlots.id, slotId),
+            eq(taskImageSlots.taskId, taskId),
+            eq(taskImageSlots.ownerUserId, ownerUserId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      const slot = slotRows[0];
+      if (!slot) {
+        throw new AppContractError(404, "NOT_FOUND", "Image slot not found");
+      }
+
+      const assetRows = await tx
+        .select()
+        .from(mediaAssets)
+        .where(
+          and(
+            eq(mediaAssets.id, input.assetId),
+            eq(mediaAssets.taskId, taskId),
+            eq(mediaAssets.slotId, slotId),
+            eq(mediaAssets.ownerUserId, ownerUserId),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      const asset = assetRows[0];
+      if (!asset) {
+        throw new AppContractError(404, "NOT_FOUND", "Media asset not found in this slot");
+      }
+
+      if (asset.boundQuoteVersion === null) {
+        throw new AppContractError(
+          400,
+          "VALIDATION_ERROR",
+          "Asset is not bound to a quote version and does not require quote confirmation",
+        );
+      }
+
+      if (asset.boundQuoteVersion !== task.quoteVersion) {
+        throw new AppContractError(
+          409,
+          "CONFLICT",
+          `Asset boundQuoteVersion (${asset.boundQuoteVersion}) is stale compared to current task quoteVersion (${task.quoteVersion}); re-render or re-edit before confirming`,
+        );
+      }
+
+      const confirmedRows = await tx
+        .update(mediaAssets)
+        .set({
+          fullImageConfirmedAt: now,
+          fullImageConfirmedQuoteVersion: task.quoteVersion,
+        })
+        .where(eq(mediaAssets.id, asset.id))
+        .returning();
+
+      if (slot.selectedAssetId === asset.id) {
+        await tx
+          .update(taskImageSlots)
+          .set({
+            needsRecheck: false,
+            updatedAt: now,
+          })
+          .where(eq(taskImageSlots.id, slot.id));
+      }
+
+      const confirmed = confirmedRows[0];
+      if (!confirmed) throw new Error("Failed to update confirmed asset");
+      return mapAssetRow(confirmed);
+    });
+
+    const slot = await this.getSlotDetail(ownerUserId, taskId, slotId);
+    return { slot, asset: updatedAsset };
   }
 }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Sha256HexSchema, UuidSchema } from "./common.js";
 import { ImageAttemptStatusSchema } from "./enums.js";
 import { AllowedImageMimeSchema } from "./image-relay.js";
+import { QuoteEditRegionSchema } from "./quote-compose.js";
 
 export const ImageSlotTypeSchema = z.enum([
   "before",
@@ -29,6 +30,7 @@ export const MediaAssetSummarySchema = z.object({
   fileSize: z.number().int().positive(),
   assetKind: z.string().min(1),
   boundQuoteVersion: z.number().int().positive().nullable(),
+  quoteEditRegions: z.array(QuoteEditRegionSchema).default([]),
   fullImageConfirmedAt: z.string().datetime().nullable(),
   fullImageConfirmedQuoteVersion: z.number().int().positive().nullable(),
   createdAt: z.string().datetime(),

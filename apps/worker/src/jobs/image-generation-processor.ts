@@ -3,8 +3,11 @@ import {
   imageGenerationAttempts,
   mediaAssets,
   taskImageSlots,
+  tasks,
 } from "@work-image/db";
+import { QuoteEditRegionSchema } from "@work-image/shared";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { type ImageRelayAdapter, ImageRelayError } from "../relay/adapter.js";
 
 export type ProcessAttemptOutcome =
@@ -145,6 +148,29 @@ export async function processImageGenerationAttempt(
       throw new Error(`Slot ${attempt.slotId} disappeared during attempt commit`);
     }
 
+    const isQuoteEditedSlot = lockedSlot.slotType === "quote_edited";
+    let boundQuoteVersion: number | null = null;
+    let quoteEditRegions: unknown[] = [];
+
+    if (isQuoteEditedSlot) {
+      const slotVars = (lockedSlot.slotVars ?? {}) as Record<string, unknown>;
+      const parsedRegions = z.array(QuoteEditRegionSchema).safeParse(slotVars.quoteEditRegions);
+      if (parsedRegions.success) {
+        quoteEditRegions = parsedRegions.data;
+      }
+      const rawBoundVer = slotVars.boundQuoteVersionAtSubmit;
+      if (typeof rawBoundVer === "number" && Number.isInteger(rawBoundVer) && rawBoundVer > 0) {
+        boundQuoteVersion = rawBoundVer;
+      } else {
+        const taskRows = await tx
+          .select({ quoteVersion: tasks.quoteVersion })
+          .from(tasks)
+          .where(and(eq(tasks.id, attempt.taskId), eq(tasks.ownerUserId, attempt.ownerUserId)))
+          .limit(1);
+        boundQuoteVersion = taskRows[0]?.quoteVersion ?? 1;
+      }
+    }
+
     const insertedAssets = await tx
       .insert(mediaAssets)
       .values({
@@ -159,6 +185,10 @@ export async function processImageGenerationAttempt(
         height: relayResult.asset.height,
         fileSize: relayResult.asset.fileSize,
         assetKind: lockedSlot.slotType,
+        boundQuoteVersion,
+        quoteEditRegions,
+        fullImageConfirmedAt: null,
+        fullImageConfirmedQuoteVersion: null,
       })
       .returning({ id: mediaAssets.id });
 
@@ -180,13 +210,14 @@ export async function processImageGenerationAttempt(
       .where(eq(imageGenerationAttempts.id, attempt.id));
 
     // Fresh result: auto-select ONLY if slot does not yet have a selected asset.
+    // For quote_edited slots, needsRecheck MUST stay true until explicit full-image confirmation (PRD §5.5).
     // Stale result (epoch mismatch): NEVER touch slot.selectedAssetId!
     if (!isStaleEpoch && lockedSlot.selectedAssetId === null) {
       await tx
         .update(taskImageSlots)
         .set({
           selectedAssetId: createdAsset.id,
-          needsRecheck: false,
+          needsRecheck: isQuoteEditedSlot ? true : false,
           updatedAt: now,
         })
         .where(eq(taskImageSlots.id, lockedSlot.id));
