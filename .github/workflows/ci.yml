@@ -298,6 +298,7 @@ jobs:
           pnpm quotes:test
           pnpm images:test
           pnpm reviews:test
+          pnpm claims:test
           pnpm worker:relay:test
           pnpm worker:queue:test
           pnpm worker:compose:test

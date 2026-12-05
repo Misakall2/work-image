@@ -23,6 +23,8 @@ import { LoginRateLimiter } from "./auth/rate-limit.js";
 import { type AuthConfig, AuthService } from "./auth/service.js";
 import { registerCopyChecksRoutes } from "./checks/routes.js";
 import { CopyChecksService } from "./checks/service.js";
+import { ClaimGuardService } from "./claims/claim-guard.js";
+import { registerClaimsRoutes } from "./claims/routes.js";
 import { registerDoubaoRoutes } from "./doubao/routes.js";
 import { DoubaoHandoffService } from "./doubao/service.js";
 import { registerErrorHandler } from "./errors.js";
@@ -173,6 +175,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
       )
     : null;
   const reviewsService = options.db ? new ReviewsService(options.db, options.now) : null;
+  const claimGuardService = options.db
+    ? new ClaimGuardService(options.db, options.mediaStore, options.now)
+    : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -229,6 +234,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerReviewsRoutes(app, {
     reviewsService,
+    authGuards,
+  });
+
+  registerClaimsRoutes(app, {
+    claimGuardService,
     authGuards,
   });
 
