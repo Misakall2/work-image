@@ -71,6 +71,12 @@ async function main(): Promise<void> {
       "/api/tasks/{taskId}/image-slots/{slotId}/render-collage-cover",
       "/api/tasks/{taskId}/image-slots/{slotId}/quote-edits",
       "/api/tasks/{taskId}/image-slots/{slotId}/confirm-full-image",
+      "/api/tasks/{taskId}/review",
+      "/api/tasks/{taskId}/releases",
+      "/api/tasks/{taskId}/review/submit",
+      "/api/tasks/{taskId}/review/reject",
+      "/api/tasks/{taskId}/review/approve",
+      "/api/tasks/{taskId}/review/revise",
     ]) {
       if (!spec.paths?.[requiredPath]) {
         throw new Error(`Missing required OpenAPI path: ${requiredPath}`);
