@@ -38,6 +38,8 @@ import { registerQuotesRoutes } from "./quotes/routes.js";
 import { QuotesService } from "./quotes/service.js";
 import { registerReferencePostsRoutes } from "./reference-posts/routes.js";
 import { ReferencePostsService } from "./reference-posts/service.js";
+import { registerReviewsRoutes } from "./reviews/routes.js";
+import { ReviewsService } from "./reviews/service.js";
 import { registerTasksRoutes } from "./tasks/routes.js";
 import { TasksService } from "./tasks/service.js";
 import { registerTemplatesRoutes } from "./templates/routes.js";
@@ -170,6 +172,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
         options.mediaStore,
       )
     : null;
+  const reviewsService = options.db ? new ReviewsService(options.db, options.now) : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -221,6 +224,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerImageSlotsRoutes(app, {
     imageSlotsService,
+    authGuards,
+  });
+
+  registerReviewsRoutes(app, {
+    reviewsService,
     authGuards,
   });
 

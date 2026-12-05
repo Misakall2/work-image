@@ -16,7 +16,8 @@
     "templates-doubao:test": "tsx src/doubao/templates-doubao.integration.ts",
     "checks:test": "tsx src/checks/checks.integration.ts",
     "quotes:test": "tsx src/quotes/quotes.integration.ts",
-    "images:test": "tsx src/images/images.integration.ts"
+    "images:test": "tsx src/images/images.integration.ts",
+    "reviews:test": "tsx src/reviews/reviews.integration.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.816.0",
