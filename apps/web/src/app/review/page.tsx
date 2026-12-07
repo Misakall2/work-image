@@ -39,6 +39,12 @@ export default function ReviewPage() {
           >
             模板与指令
           </Link>
+          <Link
+            href="/m"
+            className="rounded border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            待发取稿 (/m)
+          </Link>
         </div>
       </header>
 

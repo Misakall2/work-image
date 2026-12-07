@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ConfirmDailyPriceRequestSchema,
+  ReadyReleaseListResponseSchema,
   ReleaseClaimCheckResponseSchema,
 } from "./claims.js";
 
@@ -49,5 +50,37 @@ describe("claims contracts (P1D-02)", () => {
     });
     expect(parsed.claimable).toBe(true);
     expect(parsed.dailyPriceConfirmation?.confirmDateBj).toBe("2026-12-06");
+  });
+
+  it("parses ReadyReleaseListResponseSchema for mobile enforced phone group", () => {
+    const parsed = ReadyReleaseListResponseSchema.parse({
+      requestId: "req-ready",
+      todayDateBj: "2026-12-07",
+      deviceType: "mobile",
+      enforcedPhoneGroupId: UUID_C,
+      items: [
+        {
+          releaseId: UUID_A,
+          taskId: UUID_B,
+          accountId: UUID_C,
+          phoneGroupId: UUID_C,
+          platform: "xhs",
+          accountNickname: "贵阳瓦工老陈",
+          accountPlatformCode: "xhs_gy_01",
+          releaseNo: 1,
+          titleSnapshot: "贵阳贴砖透明报价",
+          approvedAt: "2026-12-06T08:00:00.000Z",
+          approvedDateBj: "2026-12-06",
+          hasPrice: true,
+          quoteVersion: 2,
+          needsDailyPriceConfirm: true,
+          coverAssetId: UUID_A,
+          assetCount: 3,
+          bundleDownloadPath: `/api/releases/${UUID_A}/bundle.zip`,
+        },
+      ],
+    });
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.items[0]!.needsDailyPriceConfirm).toBe(true);
   });
 });

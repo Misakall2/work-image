@@ -17,6 +17,7 @@ import {
   ConfirmDailyPriceResponseSchema,
   ImageSlotResponseSchema,
   PriceConfirmRequiredErrorSchema,
+  ReadyReleaseListResponseSchema,
   ReleaseClaimCheckResponseSchema,
   ReleaseClaimCopyResponseSchema,
   ReleaseClaimErrorSchema,
@@ -37,6 +38,7 @@ import {
 } from "../auth/csrf.js";
 import { hashPassword } from "../auth/password.js";
 import { InMemoryApiMediaStore } from "../images/media-store.js";
+import { parseStoreZip } from "./zip-store.js";
 
 function extractCookieValue(setCookieHeader: string | string[] | undefined, name: string): string {
   const list = Array.isArray(setCookieHeader)
@@ -372,7 +374,7 @@ async function main(): Promise<void> {
     });
     assert.equal(badCsrf.statusCode, 403);
     assert.equal(AuthSecurityErrorSchema.parse(badCsrf.json()).code, "CSRF_INVALID");
-    console.log("PASS [1/9]: Claim endpoints enforce 401 session auth and 403 CSRF_INVALID.");
+    console.log("PASS [1/12]: Claim endpoints enforce 401 session auth and 403 CSRF_INVALID.");
 
     // 2. Same Beijing day (2026-12-05): PC & Mobile A1 can immediately claim check, copy & original asset binary
     const sameDayCheck = ReleaseClaimCheckResponseSchema.parse(
@@ -409,7 +411,7 @@ async function main(): Promise<void> {
     assert.equal(sameDayImg.statusCode, 200);
     assert.equal(sameDayImg.headers["cache-control"], "private, no-store");
     assert.equal(Buffer.compare(sameDayImg.rawPayload, samplePng), 0);
-    console.log("PASS [2/9]: Same-day priced release passed ClaimGuard on Mobile A1 (claim-check, copy, private original image).");
+    console.log("PASS [2/12]: Same-day priced release passed ClaimGuard on Mobile A1 (claim-check, copy, private original image).");
 
     // 3. Mobile Phone-Group strict isolation: Mobile B1 (Group B) MUST be blocked (403) on Group A's account!
     for (const url of [
@@ -435,7 +437,7 @@ async function main(): Promise<void> {
       payload: { expectedQuoteVersion: 2, confirmPriceStillValid: true },
     });
     assert.equal(crossGroupConfirm.statusCode, 403);
-    console.log("PASS [3/9]: Mobile phone-group isolation strictly blocked Mobile B1 (403) across all claim & confirm endpoints.");
+    console.log("PASS [3/12]: Mobile phone-group isolation strictly blocked Mobile B1 (403) across all claim & confirm endpoints.");
 
     // 4. Device revocation cascade -> frozen 403 DEVICE_REVOKED { requiresRelogin: true }
     const revokeRes = await app.inject({
@@ -455,7 +457,7 @@ async function main(): Promise<void> {
     const revokedErr = AuthSecurityErrorSchema.parse(revokedClaim.json());
     assert.equal(revokedErr.code, "DEVICE_REVOKED");
     assert.equal(revokedErr.requiresRelogin, true);
-    console.log("PASS [4/9]: Revoked Mobile A1 immediately blocked with frozen 403 DEVICE_REVOKED.");
+    console.log("PASS [4/12]: Revoked Mobile A1 immediately blocked with frozen 403 DEVICE_REVOKED.");
 
     // 5. Cross Beijing midnight: UTC 2026-12-05T16:05:00Z => Beijing 2026-12-06 00:05:00!
     // Priced release MUST return 428 PRICE_CONFIRM_REQUIRED on ALL claim endpoints; unpriced release passes 200!
@@ -487,7 +489,7 @@ async function main(): Promise<void> {
       headers: { cookie: `wi_session=${mobileA2.cookie}` },
     });
     assert.equal(freeNextDay.statusCode, 200);
-    console.log("PASS [5/9]: Crossing Beijing midnight enforced 428 PRICE_CONFIRM_REQUIRED on priced release (all 3 endpoints) while allowing unpriced release.");
+    console.log("PASS [5/12]: Crossing Beijing midnight enforced 428 PRICE_CONFIRM_REQUIRED on priced release (all 3 endpoints) while allowing unpriced release.");
 
     // 6. One-shot daily price confirmation on Mobile A2 -> idempotent repeat -> reused by PC on same Beijing day -> expires next day!
     const confirm1 = await app.inject({
@@ -535,7 +537,7 @@ async function main(): Promise<void> {
     });
     assert.equal(day3Check.statusCode, 428);
     assert.equal(PriceConfirmRequiredErrorSchema.parse(day3Check.json()).todayDateBj, "2026-12-07");
-    console.log("PASS [6/9]: Daily price confirmation is idempotent, shared across devices on same Beijing day, and re-prompts on next Beijing day.");
+    console.log("PASS [6/12]: Daily price confirmation is idempotent, shared across devices on same Beijing day, and re-prompts on next Beijing day.");
 
     // 7. PC starts revision -> V1 immediately suspended -> ALL claim endpoints return frozen 409 RELEASE_SUSPENDED!
     const reviseRes = await app.inject({
@@ -563,7 +565,7 @@ async function main(): Promise<void> {
       assert.equal(err409.taskWorkStatus, "editing");
       assert.equal(err409.canArchiveOldRelease, true);
     }
-    console.log("PASS [7/9]: Starting revision immediately triggered frozen 409 RELEASE_SUSPENDED across check, copy, and image proxy.");
+    console.log("PASS [7/12]: Starting revision immediately triggered frozen 409 RELEASE_SUSPENDED across check, copy, and image proxy.");
 
     // 8. Approve V2 -> old V1 returns frozen 409 RELEASE_SUPERSEDED pointing to V2; V2 succeeds 200!
     const bumpQ = TaskQuoteStateResponseSchema.parse(
@@ -631,7 +633,7 @@ async function main(): Promise<void> {
       headers: { cookie: `wi_session=${mobileA2.cookie}` },
     });
     assert.equal(newV2Res.statusCode, 200);
-    console.log("PASS [8/9]: Old V1 returned frozen 409 RELEASE_SUPERSEDED pointing to V2 while V2 claimed cleanly.");
+    console.log("PASS [8/12]: Old V1 returned frozen 409 RELEASE_SUPERSEDED pointing to V2 while V2 claimed cleanly.");
 
     // 9. Cross-user isolation (User B gets 404 on User A's release)
     const foreignRes = await app.inject({
@@ -644,8 +646,97 @@ async function main(): Promise<void> {
     // Ensure session still clean
     const devCheck = await db.select().from(devices).where(eq(devices.id, mobileA1.deviceId)).limit(1);
     assert.ok(devCheck[0]?.revokedAt);
-    console.log("PASS [9/9]: Cross-user isolation verified (404 on foreign release claim).");
-    console.log("ALL 9 PG 16 CLAIMGUARD & CROSS-DAY PRICE CONFIRMATION CHECKS PASSED.");
+    console.log("PASS [9/12]: Cross-user isolation verified (404 on foreign release claim).");
+
+    // 10. Ready list (/api/claims/ready): mobile ignores spoofed ?phoneGroupId=groupA & sees only its own group; PC sees all
+    const readyMobileB = ReadyReleaseListResponseSchema.parse(
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/claims/ready?phoneGroupId=${groupA.id}`,
+          headers: { cookie: `wi_session=${mobileB1.cookie}` },
+        })
+      ).json(),
+    );
+    assert.equal(readyMobileB.deviceType, "mobile");
+    assert.equal(readyMobileB.enforcedPhoneGroupId, groupB.id);
+    assert.equal(readyMobileB.items.length, 0);
+
+    const readyMobileA = ReadyReleaseListResponseSchema.parse(
+      (
+        await app.inject({
+          method: "GET",
+          url: "/api/claims/ready",
+          headers: { cookie: `wi_session=${mobileA2.cookie}` },
+        })
+      ).json(),
+    );
+    assert.equal(readyMobileA.enforcedPhoneGroupId, groupA.id);
+    assert.equal(readyMobileA.items.some((i) => i.releaseId === v2Id), true);
+    assert.equal(readyMobileA.items.some((i) => i.releaseId === freeRel.releaseId), true);
+
+    const readyPc = ReadyReleaseListResponseSchema.parse(
+      (
+        await app.inject({
+          method: "GET",
+          url: "/api/claims/ready",
+          headers: { cookie: `wi_session=${pcCookieA}` },
+        })
+      ).json(),
+    );
+    assert.equal(readyPc.deviceType, "pc");
+    assert.equal(readyPc.enforcedPhoneGroupId, null);
+    assert.equal(readyPc.items.length, 2);
+    console.log("PASS [10/12]: /api/claims/ready enforced server-side phoneGroupId for mobile (ignoring spoofed query) and showed all owned groups on PC.");
+
+    // 11. Lossless ZIP release bundle (/api/releases/:releaseId/bundle.zip): clean 文案.txt + exact PNG bytes matching /copy order
+    const bundleRes = await app.inject({
+      method: "GET",
+      url: `/api/releases/${v2Id}/bundle.zip`,
+      headers: { cookie: `wi_session=${pcCookieA}` },
+    });
+    assert.equal(bundleRes.statusCode, 200);
+    assert.equal(bundleRes.headers["content-type"], "application/zip");
+    assert.equal(bundleRes.headers["cache-control"], "private, no-store");
+
+    const zipEntries = parseStoreZip(bundleRes.rawPayload);
+    assert.equal(zipEntries.length, 2);
+    assert.equal(zipEntries[0]!.name, "文案.txt");
+    const copyTxt = zipEntries[0]!.data.toString("utf8");
+    assert.equal(copyTxt.includes("贵阳贴砖68元透明报价版"), true);
+    assert.equal(copyTxt.includes("#贵阳装修"), true);
+    assert.equal(copyTxt.includes("今日材料涨价改价"), false); // internal revise note MUST NOT leak!
+    assert.equal(zipEntries[1]!.name, "01-cover.png");
+    assert.equal(Buffer.compare(zipEntries[1]!.data, samplePng), 0);
+    console.log("PASS [11/12]: /api/releases/:id/bundle.zip packed clean 文案.txt + lossless 01-cover.png with zero internal notes.");
+
+    // 12. bundle.zip strictly enforces ClaimGuard (409 on superseded V1, 403 on wrong mobile group, 428 on next Beijing day)
+    const bundleOldV1 = await app.inject({
+      method: "GET",
+      url: `/api/releases/${pricedRel.releaseId}/bundle.zip`,
+      headers: { cookie: `wi_session=${pcCookieA}` },
+    });
+    assert.equal(bundleOldV1.statusCode, 409);
+    assert.equal(ReleaseClaimErrorSchema.parse(bundleOldV1.json()).code, "RELEASE_SUPERSEDED");
+
+    const bundleWrongGroup = await app.inject({
+      method: "GET",
+      url: `/api/releases/${v2Id}/bundle.zip`,
+      headers: { cookie: `wi_session=${mobileB1.cookie}` },
+    });
+    assert.equal(bundleWrongGroup.statusCode, 403);
+
+    // Advance Beijing clock by 1 day -> bundle.zip MUST block with 428 PRICE_CONFIRM_REQUIRED!
+    currentNow = new Date(currentNow.getTime() + 24 * 60 * 60 * 1000);
+    const bundleNextDay = await app.inject({
+      method: "GET",
+      url: `/api/releases/${v2Id}/bundle.zip`,
+      headers: { cookie: `wi_session=${pcCookieA}` },
+    });
+    assert.equal(bundleNextDay.statusCode, 428);
+    assert.equal(PriceConfirmRequiredErrorSchema.parse(bundleNextDay.json()).code, "PRICE_CONFIRM_REQUIRED");
+    console.log("PASS [12/12]: bundle.zip enforced full ClaimGuard (409 RELEASE_SUPERSEDED, 403 wrong mobile group, 428 cross-day price).");
+    console.log("ALL 12 PG 16 CLAIMGUARD, READY LIST & RELEASE BUNDLE CHECKS PASSED.");
   } finally {
     await app.close();
     await pool.end();

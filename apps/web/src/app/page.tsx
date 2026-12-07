@@ -60,6 +60,12 @@ export default async function HomePage() {
             审核定稿
           </Link>
           <Link
+            href="/m"
+            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            手机取稿
+          </Link>
+          <Link
             href="/login"
             className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
           >

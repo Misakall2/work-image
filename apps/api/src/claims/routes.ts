@@ -5,6 +5,8 @@ import {
   GenericApiErrorSchema,
   type Platform,
   PriceConfirmRequiredErrorSchema,
+  ReadyReleaseListQuerySchema,
+  ReadyReleaseListResponseSchema,
   ReleaseClaimCheckResponseSchema,
   ReleaseClaimCopyResponseSchema,
   ReleaseClaimErrorSchema,
@@ -33,6 +35,38 @@ export function registerClaimsRoutes(
 
     const ClaimConflictSchema = z.union([ReleaseClaimErrorSchema, GenericApiErrorSchema]);
     const ClaimForbiddenSchema = z.union([AuthSecurityErrorSchema, GenericApiErrorSchema]);
+
+    typed.get(
+      "/api/claims/ready",
+      {
+        schema: {
+          tags: ["claims"],
+          summary:
+            "List active ready-to-publish releases (mobile strictly constrained to server-side devices.phone_group_id; PC sees all owned groups)",
+          querystring: ReadyReleaseListQuerySchema,
+          response: {
+            200: ReadyReleaseListResponseSchema,
+            401: GenericApiErrorSchema,
+            403: ClaimForbiddenSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const session = await requireAuthenticatedSession(request);
+        if (!options.claimGuardService) {
+          throw new AppContractError(503, "INTERNAL_ERROR", "Database is not configured");
+        }
+
+        const result = await options.claimGuardService.listReadyReleases(session, request.query);
+        return reply.code(200).send({
+          requestId: request.id,
+          todayDateBj: result.todayDateBj,
+          deviceType: session.deviceType,
+          enforcedPhoneGroupId: result.enforcedPhoneGroupId,
+          items: result.items,
+        });
+      },
+    );
 
     typed.get(
       "/api/releases/:releaseId/claim-check",
@@ -189,6 +223,45 @@ export function registerClaimsRoutes(
           .header("Content-Disposition", `inline; filename="${asset.suggestedFilename}"`)
           .header("ETag", `"${asset.sha256}"`)
           .send(asset.buffer);
+      },
+    );
+
+    typed.get(
+      "/api/releases/:releaseId/bundle.zip",
+      {
+        schema: {
+          tags: ["claims"],
+          summary:
+            "ClaimGuard-protected lossless release bundle ZIP containing only clean 文案.txt and ordered original images",
+          params: z.object({ releaseId: UuidSchema }),
+          response: {
+            200: z.any().describe("application/zip binary release bundle"),
+            401: GenericApiErrorSchema,
+            403: ClaimForbiddenSchema,
+            404: GenericApiErrorSchema,
+            409: ClaimConflictSchema,
+            428: PriceConfirmRequiredErrorSchema,
+          },
+        },
+      },
+      async (request, reply) => {
+        const session = await requireAuthenticatedSession(request);
+        if (!options.claimGuardService) {
+          throw new AppContractError(503, "INTERNAL_ERROR", "Database is not configured");
+        }
+
+        const bundle = await options.claimGuardService.buildReleaseBundleZip(
+          session,
+          request.params.releaseId,
+        );
+        return reply
+          .code(200)
+          .header("Content-Type", "application/zip")
+          .header("Cache-Control", "private, no-store")
+          .header("X-Content-Type-Options", "nosniff")
+          .header("Content-Disposition", `attachment; filename="${bundle.filename}"`)
+          .header("ETag", `"${bundle.sha256}"`)
+          .send(bundle.buffer);
       },
     );
   });
