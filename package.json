@@ -30,6 +30,7 @@
     "images:test": "pnpm --filter @work-image/api images:test",
     "reviews:test": "pnpm --filter @work-image/api reviews:test",
     "claims:test": "pnpm --filter @work-image/api claims:test",
+    "publish:test": "pnpm --filter @work-image/api publish:test",
     "worker:relay:test": "pnpm --filter @work-image/worker relay:test",
     "worker:queue:test": "pnpm --filter @work-image/worker queue:test",
     "worker:compose:test": "pnpm --filter @work-image/worker compose:test",
