@@ -13,3 +13,4 @@ export * from "./quote-compose.js";
 export * from "./image-relay.js";
 export * from "./image-slots.js";
 export * from "./review-releases.js";
+export * from "./claims.js";
