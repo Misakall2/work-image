@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type AppDatabase,
   accounts,
@@ -15,10 +16,12 @@ import {
   type Platform,
   type QuoteSnapshot,
   QuoteSnapshotSchema,
+  type ReadyReleaseItem,
+  type ReadyReleaseListQuery,
   type TaskWorkStatus,
   formatBeijingDate,
 } from "@work-image/shared";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { AuthenticatedSession } from "../auth/service.js";
 import {
   AppContractError,
@@ -26,6 +29,7 @@ import {
   createReleaseClaimError,
 } from "../errors.js";
 import { type ApiMediaStore, InMemoryApiMediaStore } from "../images/media-store.js";
+import { type ZipStoreEntry, buildStoreZip } from "./zip-store.js";
 
 function extensionForMime(mimeType: AllowedImageMime): string {
   switch (mimeType) {
@@ -429,8 +433,225 @@ export class ClaimGuardService {
       contentHash: ctx.release.contentHash.trim(),
       hasPrice: ctx.release.hasPrice,
       quoteVersion: ctx.release.quoteVersion,
+      bundleDownloadPath: `/api/releases/${ctx.release.id}/bundle.zip`,
       assets,
     };
+  }
+
+  /**
+   * List active ready-to-publish releases.
+   * Per Technical Spec §2.2: mobile devices are STRICTLY constrained to server-injected
+   * `session.phoneGroupId` (ignoring any client query phoneGroupId); PC devices see all owned groups.
+   */
+  async listReadyReleases(
+    session: AuthenticatedSession,
+    query: ReadyReleaseListQuery,
+  ): Promise<{
+    todayDateBj: string;
+    enforcedPhoneGroupId: string | null;
+    items: ReadyReleaseItem[];
+  }> {
+    const todayDateBj = formatBeijingDate(this.nowFn());
+    const enforcedPhoneGroupId = session.deviceType === "mobile" ? session.phoneGroupId : null;
+
+    if (session.deviceType === "mobile" && !enforcedPhoneGroupId) {
+      return {
+        todayDateBj,
+        enforcedPhoneGroupId: null,
+        items: [],
+      };
+    }
+
+    const conditions = [
+      eq(taskReleases.ownerUserId, session.userId),
+      eq(taskReleases.releaseStatus, "active"),
+      isNull(tasks.deletedAt),
+    ];
+
+    if (session.deviceType === "mobile" && enforcedPhoneGroupId) {
+      conditions.push(eq(accounts.phoneGroupId, enforcedPhoneGroupId));
+    } else if (query.phoneGroupId) {
+      conditions.push(eq(accounts.phoneGroupId, query.phoneGroupId));
+    }
+    if (query.accountId) {
+      conditions.push(eq(accounts.id, query.accountId));
+    }
+
+    const rows = await this.db
+      .select({
+        release: taskReleases,
+        account: accounts,
+      })
+      .from(taskReleases)
+      .innerJoin(
+        tasks,
+        and(
+          eq(tasks.id, taskReleases.taskId),
+          eq(tasks.ownerUserId, taskReleases.ownerUserId),
+        ),
+      )
+      .innerJoin(
+        accounts,
+        and(
+          eq(accounts.id, taskReleases.accountId),
+          eq(accounts.ownerUserId, taskReleases.ownerUserId),
+        ),
+      )
+      .where(and(...conditions))
+      .orderBy(desc(taskReleases.approvedAt));
+
+    if (rows.length === 0) {
+      return { todayDateBj, enforcedPhoneGroupId, items: [] };
+    }
+
+    const releaseIds = rows.map((r) => r.release.id);
+
+    const [confirmRows, relAssetRows] = await Promise.all([
+      this.db
+        .select({ releaseId: releaseDailyPriceConfirmations.releaseId })
+        .from(releaseDailyPriceConfirmations)
+        .where(
+          and(
+            eq(releaseDailyPriceConfirmations.ownerUserId, session.userId),
+            eq(releaseDailyPriceConfirmations.confirmDateBj, todayDateBj),
+            inArray(releaseDailyPriceConfirmations.releaseId, releaseIds),
+          ),
+        ),
+      this.db
+        .select({
+          releaseId: releaseAssets.releaseId,
+          assetId: releaseAssets.assetId,
+          isCover: releaseAssets.isCover,
+          sortOrder: releaseAssets.sortOrder,
+        })
+        .from(releaseAssets)
+        .where(
+          and(
+            eq(releaseAssets.ownerUserId, session.userId),
+            inArray(releaseAssets.releaseId, releaseIds),
+          ),
+        )
+        .orderBy(asc(releaseAssets.sortOrder)),
+    ]);
+
+    const confirmedSet = new Set(confirmRows.map((c) => c.releaseId));
+    const assetsMetaByRelease = new Map<string, { coverAssetId: string | null; count: number }>();
+    for (const row of relAssetRows) {
+      const current = assetsMetaByRelease.get(row.releaseId) ?? { coverAssetId: null, count: 0 };
+      current.count += 1;
+      if (row.isCover || current.coverAssetId === null) {
+        current.coverAssetId = row.assetId;
+      }
+      assetsMetaByRelease.set(row.releaseId, current);
+    }
+
+    const items: ReadyReleaseItem[] = rows.map(({ release, account }) => {
+      const meta = assetsMetaByRelease.get(release.id) ?? { coverAssetId: null, count: 0 };
+      const needsDailyPriceConfirm =
+        release.hasPrice &&
+        todayDateBj > release.approvedDateBj &&
+        !confirmedSet.has(release.id);
+
+      return {
+        releaseId: release.id,
+        taskId: release.taskId,
+        accountId: account.id,
+        phoneGroupId: account.phoneGroupId,
+        platform: release.platform as Platform,
+        accountNickname: account.nickname,
+        accountPlatformCode: account.platformAccountCode,
+        releaseNo: release.releaseNo,
+        titleSnapshot: release.titleSnapshot,
+        approvedAt: release.approvedAt.toISOString(),
+        approvedDateBj: release.approvedDateBj,
+        hasPrice: release.hasPrice,
+        quoteVersion: release.quoteVersion,
+        needsDailyPriceConfirm,
+        coverAssetId: meta.coverAssetId,
+        assetCount: meta.count,
+        bundleDownloadPath: `/api/releases/${release.id}/bundle.zip`,
+      };
+    });
+
+    return { todayDateBj, enforcedPhoneGroupId, items };
+  }
+
+  /**
+   * Build ClaimGuard-protected lossless release bundle ZIP containing ONLY:
+   * - `文案.txt` (pure publish copy: title, body, hashtags — zero internal review notes!)
+   * - Ordered original image binaries (`01-cover.png`, `02-...`) matching `/copy` order 1:1.
+   */
+  async buildReleaseBundleZip(
+    session: AuthenticatedSession,
+    releaseId: string,
+  ): Promise<{ buffer: Buffer; filename: string; sha256: string }> {
+    const ctx = await this.assertClaimableRelease(session, releaseId);
+
+    const assetRows = await this.db
+      .select({
+        releaseAsset: releaseAssets,
+        media: mediaAssets,
+      })
+      .from(releaseAssets)
+      .innerJoin(
+        mediaAssets,
+        and(
+          eq(mediaAssets.id, releaseAssets.assetId),
+          eq(mediaAssets.taskId, releaseAssets.taskId),
+          eq(mediaAssets.ownerUserId, releaseAssets.ownerUserId),
+        ),
+      )
+      .where(
+        and(
+          eq(releaseAssets.releaseId, ctx.release.id),
+          eq(releaseAssets.ownerUserId, session.userId),
+        ),
+      )
+      .orderBy(asc(releaseAssets.sortOrder));
+
+    const hashtags = ctx.release.hashtagsSnapshot ?? [];
+    const hashtagLine = hashtags
+      .map((tag) => (tag.startsWith("#") ? tag : `#${tag}`))
+      .join(" ");
+
+    const copyTextLines = [
+      ctx.release.titleSnapshot,
+      "",
+      ctx.release.bodySnapshot,
+    ];
+    if (hashtagLine) {
+      copyTextLines.push("", hashtagLine);
+    }
+    const copyText = `${copyTextLines.join("\n")}\n`;
+
+    const entries: ZipStoreEntry[] = [
+      {
+        name: "文案.txt",
+        data: Buffer.from(copyText, "utf8"),
+      },
+    ];
+
+    for (const row of assetRows) {
+      const { buffer } = await this.mediaStore.getObjectBuffer(row.media.storageKey);
+      const mimeType = row.media.mimeType as AllowedImageMime;
+      entries.push({
+        name: buildSuggestedFilename({
+          sortOrder: row.releaseAsset.sortOrder,
+          isCover: row.releaseAsset.isCover,
+          assetKind: row.media.assetKind,
+          mimeType,
+        }),
+        data: buffer,
+      });
+    }
+
+    const zipBuffer = buildStoreZip(entries);
+    const sha256 = createHash("sha256").update(zipBuffer).digest("hex");
+    const safeCode =
+      ctx.account.platformAccountCode.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32) || "account";
+    const filename = `${safeCode}-V${ctx.release.releaseNo}-release.zip`;
+
+    return { buffer: zipBuffer, filename, sha256 };
   }
 
   async getClaimableAssetContent(
