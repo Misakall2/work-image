@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BeijingDateSchema, Sha256HexSchema, UuidSchema } from "./common.js";
-import { PlatformSchema } from "./enums.js";
+import { DeviceTypeSchema, PlatformSchema } from "./enums.js";
 import { AllowedImageMimeSchema } from "./image-relay.js";
 
 export const ConfirmDailyPriceRequestSchema = z.object({
@@ -74,6 +74,43 @@ export const ReleaseClaimCopyResponseSchema = z.object({
   contentHash: Sha256HexSchema,
   hasPrice: z.boolean(),
   quoteVersion: z.number().int().positive(),
+  bundleDownloadPath: z.string().min(1),
   assets: z.array(ClaimableReleaseAssetDescriptorSchema),
 });
 export type ReleaseClaimCopyResponse = z.infer<typeof ReleaseClaimCopyResponseSchema>;
+
+export const ReadyReleaseListQuerySchema = z.object({
+  phoneGroupId: UuidSchema.optional(),
+  accountId: UuidSchema.optional(),
+});
+export type ReadyReleaseListQuery = z.infer<typeof ReadyReleaseListQuerySchema>;
+
+export const ReadyReleaseItemSchema = z.object({
+  releaseId: UuidSchema,
+  taskId: UuidSchema,
+  accountId: UuidSchema,
+  phoneGroupId: UuidSchema.nullable(),
+  platform: PlatformSchema,
+  accountNickname: z.string().min(1),
+  accountPlatformCode: z.string().min(1),
+  releaseNo: z.number().int().positive(),
+  titleSnapshot: z.string(),
+  approvedAt: z.string().datetime(),
+  approvedDateBj: BeijingDateSchema,
+  hasPrice: z.boolean(),
+  quoteVersion: z.number().int().positive(),
+  needsDailyPriceConfirm: z.boolean(),
+  coverAssetId: UuidSchema.nullable(),
+  assetCount: z.number().int().nonnegative(),
+  bundleDownloadPath: z.string().min(1),
+});
+export type ReadyReleaseItem = z.infer<typeof ReadyReleaseItemSchema>;
+
+export const ReadyReleaseListResponseSchema = z.object({
+  requestId: z.string().min(1),
+  todayDateBj: BeijingDateSchema,
+  deviceType: DeviceTypeSchema,
+  enforcedPhoneGroupId: UuidSchema.nullable(),
+  items: z.array(ReadyReleaseItemSchema),
+});
+export type ReadyReleaseListResponse = z.infer<typeof ReadyReleaseListResponseSchema>;
