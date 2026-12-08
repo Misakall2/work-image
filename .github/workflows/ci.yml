@@ -290,6 +290,7 @@ jobs:
         run: |
           pnpm db:migrate:test
           pnpm auth:test
+          pnpm devices:test
           pnpm accounts:test
           pnpm reference-posts:test
           pnpm tasks:test

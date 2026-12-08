@@ -21,6 +21,7 @@
     "test": "vitest run",
     "openapi:check": "pnpm --filter @work-image/api openapi:check",
     "auth:test": "pnpm --filter @work-image/api auth:test",
+    "devices:test": "pnpm --filter @work-image/api devices:test",
     "accounts:test": "pnpm --filter @work-image/api accounts:test",
     "reference-posts:test": "pnpm --filter @work-image/api reference-posts:test",
     "tasks:test": "pnpm --filter @work-image/api tasks:test",

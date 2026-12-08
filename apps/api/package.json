@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "openapi:check": "tsx src/openapi-check.ts",
     "auth:test": "tsx src/auth/auth.integration.ts",
+    "devices:test": "tsx src/devices/devices.integration.ts",
     "accounts:test": "tsx src/accounts/accounts.integration.ts",
     "reference-posts:test": "tsx src/reference-posts/reference-posts.integration.ts",
     "tasks:test": "tsx src/tasks/tasks.integration.ts",

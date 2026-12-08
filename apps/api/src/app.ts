@@ -22,6 +22,9 @@ import { createAuthGuards } from "./auth/guards.js";
 import { registerAuthModule } from "./auth/plugin.js";
 import { LoginRateLimiter } from "./auth/rate-limit.js";
 import { type AuthConfig, AuthService } from "./auth/service.js";
+import { BindCodeRateLimiter } from "./devices/bind-rate-limit.js";
+import { registerDevicesRoutes } from "./devices/routes.js";
+import { DevicesService } from "./devices/service.js";
 import { registerCopyChecksRoutes } from "./checks/routes.js";
 import { CopyChecksService } from "./checks/service.js";
 import { ClaimGuardService } from "./claims/claim-guard.js";
@@ -64,6 +67,7 @@ export interface BuildAppOptions {
   db?: AppDatabase | null;
   authConfig?: Partial<AuthConfig>;
   loginRateLimiter?: LoginRateLimiter;
+  bindCodeRateLimiter?: BindCodeRateLimiter;
   enqueueImageJob?: EnqueueImageJobFn;
   enqueueComposeJob?: EnqueueComposeJobFn;
   mediaStore?: ApiMediaStore;
@@ -163,6 +167,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   const authService = options.db ? new AuthService(options.db, authConfig, options.now) : null;
   const authGuards = createAuthGuards({ authService, authConfig });
+  const devicesService = options.db ? new DevicesService(options.db, authConfig, options.now) : null;
   const accountsService = options.db
     ? new AccountsService(options.db, {
         profileExactMatchAdapter: options.profileExactMatchAdapter,
@@ -195,12 +200,28 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
       maxFailures: 5,
       windowMs: 15 * 60 * 1000,
     });
+  const bindCodeRateLimiter =
+    options.bindCodeRateLimiter ??
+    new BindCodeRateLimiter({
+      maxAttempts: 5,
+      windowMs: 10 * 60 * 1000,
+      now: options.now ? () => options.now!().getTime() : undefined,
+    });
 
   registerAuthModule(app, {
     authService,
     authConfig,
     authGuards,
     loginRateLimiter,
+  });
+
+  registerDevicesRoutes(app, {
+    devicesService,
+    authService,
+    authConfig,
+    authGuards,
+    loginRateLimiter,
+    bindCodeRateLimiter,
   });
 
   registerAccountsRoutes(app, {
