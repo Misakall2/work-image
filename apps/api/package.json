@@ -21,6 +21,7 @@
     "reviews:test": "tsx src/reviews/reviews.integration.ts",
     "claims:test": "tsx src/claims/claims.integration.ts",
     "publish:test": "tsx src/publish/publish.integration.ts",
+    "schedules:test": "tsx src/schedules/schedules.integration.ts",
     "p1:gate:test": "tsx src/p1-gate.e2e.ts"
   },
   "dependencies": {

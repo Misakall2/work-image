@@ -1,6 +1,8 @@
 import {
   type AppDatabase,
   accounts,
+  dailyScheduleEvents,
+  dailySchedules,
   publishRecords,
   taskReleases,
   tasks,
@@ -381,6 +383,53 @@ export class PublishRecordsService {
           updatedAt: now,
         })
         .where(eq(tasks.id, lockedTask.id));
+
+      // 6. Sync daily_schedules strictly for the effective Beijing publish date (PRD §7.1: backfilling yesterday's publish must NOT alter today's schedule published count)
+      const effectivePublishDateBj = formatBeijingDate(parsedPublishedAt ?? now);
+      const matchingSchedules = await tx
+        .select()
+        .from(dailySchedules)
+        .where(
+          and(
+            eq(dailySchedules.ownerUserId, session.userId),
+            eq(dailySchedules.accountId, lockedRelease.accountId),
+            eq(dailySchedules.platform, platform),
+            eq(dailySchedules.scheduleDate, effectivePublishDateBj),
+            eq(dailySchedules.taskId, lockedTask.id),
+          ),
+        )
+        .for("update")
+        .limit(1);
+
+      const matchingSchedule = matchingSchedules[0];
+      if (matchingSchedule && matchingSchedule.status !== "published") {
+        await tx
+          .update(dailySchedules)
+          .set({
+            status: "published",
+            version: matchingSchedule.version + 1,
+            updatedByDeviceId: session.deviceId,
+            updatedAt: now,
+          })
+          .where(eq(dailySchedules.id, matchingSchedule.id));
+
+        await tx.insert(dailyScheduleEvents).values({
+          ownerUserId: session.userId,
+          scheduleId: matchingSchedule.id,
+          accountId: matchingSchedule.accountId,
+          platform: matchingSchedule.platform,
+          scheduleDate: matchingSchedule.scheduleDate,
+          eventType: "published",
+          oldTaskId: matchingSchedule.taskId,
+          newTaskId: matchingSchedule.taskId,
+          oldSourceType: matchingSchedule.sourceType,
+          newSourceType: matchingSchedule.sourceType,
+          actorUserId: session.userId,
+          actorDeviceId: session.deviceId,
+          reason: `人工确认发布 V${lockedRelease.releaseNo} 同步排期状态`,
+          createdAt: now,
+        });
+      }
 
       return {
         reused: false,

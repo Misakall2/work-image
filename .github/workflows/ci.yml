@@ -301,6 +301,7 @@ jobs:
           pnpm reviews:test
           pnpm claims:test
           pnpm publish:test
+          pnpm schedules:test
           pnpm p1:gate:test
           pnpm worker:relay:test
           pnpm worker:queue:test

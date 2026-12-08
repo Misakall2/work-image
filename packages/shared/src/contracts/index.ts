@@ -16,3 +16,4 @@ export * from "./image-slots.js";
 export * from "./review-releases.js";
 export * from "./claims.js";
 export * from "./publish-records.js";
+export * from "./schedules.js";
