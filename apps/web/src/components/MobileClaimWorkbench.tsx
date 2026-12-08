@@ -3,6 +3,7 @@
 import {
   type AuthSessionResponse,
   AuthSessionResponseSchema,
+  BindDeviceResponseSchema,
   ClaimHistoryListResponseSchema,
   type ClaimHistoryReleaseItem,
   ConfirmDailyPriceResponseSchema,
@@ -20,7 +21,7 @@ import {
   ReleaseClaimErrorSchema,
 } from "@work-image/shared";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 type DetailState =
   | { kind: "idle" }
@@ -63,6 +64,15 @@ export function MobileClaimWorkbench() {
   const [actionFeedback, setActionFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(
     null,
   );
+
+  // P2A-02: Single-use bind code login / group rebind flow
+  const [bindPanelOpen, setBindPanelOpen] = useState(false);
+  const [bindCodeInput, setBindCodeInput] = useState("");
+  const [bindDeviceName, setBindDeviceName] = useState("发布手机");
+  const [bindUsername, setBindUsername] = useState("");
+  const [bindPassword, setBindPassword] = useState("");
+  const [binding, setBinding] = useState(false);
+  const [boundGroupName, setBoundGroupName] = useState<string | null>(null);
 
   const loadReadyList = useCallback(async () => {
     const res = await fetch("/api/claims/ready", {
@@ -143,6 +153,15 @@ export function MobileClaimWorkbench() {
   }, []);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get("bindCode");
+      if (code) {
+        setBindCodeInput(code);
+        setBindPanelOpen(true);
+      }
+    }
+
     let active = true;
     async function initAuth() {
       try {
@@ -317,17 +336,136 @@ export function MobileClaimWorkbench() {
     setCopyToast(`当前浏览器未授予剪贴板权限，请直接长按选中下方「${label}」手动复制`);
   }
 
+  async function handleBindWithCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBinding(true);
+    setActionFeedback(null);
+    try {
+      const payload: Record<string, unknown> = {
+        bindCode: bindCodeInput.trim(),
+        deviceName: bindDeviceName.trim() || "发布手机",
+        rebindCurrentDevice: true,
+      };
+      if (!session) {
+        payload.username = bindUsername.trim();
+        payload.password = bindPassword;
+      }
+
+      const res = await fetch("/api/devices/bind", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      const json: unknown = await res.json();
+      if (!res.ok) {
+        const parsedErr = GenericApiErrorSchema.safeParse(json);
+        setActionFeedback({
+          kind: "err",
+          text: parsedErr.success ? parsedErr.data.message : "绑定手机分组失败，请核对绑定码",
+        });
+        return;
+      }
+      const parsed = BindDeviceResponseSchema.parse(json);
+      setSession(parsed);
+      setCsrfToken(parsed.csrfToken);
+      setBoundGroupName(parsed.phoneGroupName);
+      setBindCodeInput("");
+      setBindPassword("");
+      setBindPanelOpen(false);
+      setActionFeedback({
+        kind: "ok",
+        text: `已将本机（${parsed.device.deviceName}）绑定至手机分组「${parsed.phoneGroupName}」`,
+      });
+      if (typeof window !== "undefined" && window.location.search.includes("bindCode=")) {
+        window.history.replaceState({}, "", "/m");
+      }
+    } catch {
+      setActionFeedback({ kind: "err", text: "网络异常，绑定手机分组失败" });
+    } finally {
+      setBinding(false);
+    }
+  }
+
   if (authLoading) {
     return <p className="text-sm text-slate-500">正在检查登录会话与设备分组...</p>;
   }
 
   if (!session) {
     return (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
-        请先登录工作台后领取待发定稿或登记已发布记录。{" "}
-        <Link href="/login" className="font-medium underline">
-          前往登录
-        </Link>
+      <div className="mx-auto max-w-md space-y-4">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+          尚未登录工作台。可使用下方「电脑端签发的 10 分钟一次性绑定码」一步登录并绑定本机分组，或{" "}
+          <Link href="/login" className="font-medium underline">
+            前往普通登录页
+          </Link>
+          。
+        </div>
+
+        <form
+          onSubmit={(e) => void handleBindWithCode(e)}
+          className="space-y-3 rounded-lg border border-slate-200 bg-white p-5 text-xs shadow-xs"
+        >
+          <h2 className="text-sm font-semibold text-slate-900">手机端绑定分组并登录</h2>
+          <div>
+            <label className="block font-medium text-slate-700">一次性绑定码 *</label>
+            <input
+              type="text"
+              required
+              value={bindCodeInput}
+              onChange={(e) => setBindCodeInput(e.target.value)}
+              placeholder="粘贴电脑端签发的 10 分钟绑定码"
+              className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-slate-700">本机备注名称 *</label>
+            <input
+              type="text"
+              required
+              value={bindDeviceName}
+              onChange={(e) => setBindDeviceName(e.target.value)}
+              placeholder="如：主力发布手机 A"
+              className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block font-medium text-slate-700">工作台账号 *</label>
+              <input
+                type="text"
+                required
+                value={bindUsername}
+                onChange={(e) => setBindUsername(e.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block font-medium text-slate-700">密码 *</label>
+              <input
+                type="password"
+                required
+                value={bindPassword}
+                onChange={(e) => setBindPassword(e.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+              />
+            </div>
+          </div>
+          {actionFeedback ? (
+            <p className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800">
+              {actionFeedback.text}
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={binding}
+            className="w-full rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {binding ? "绑定中..." : "验证绑定码并进入本组待发"}
+          </button>
+        </form>
       </div>
     );
   }
@@ -342,14 +480,21 @@ export function MobileClaimWorkbench() {
           <span className="text-slate-700">{session.device.deviceName}</span>
           {enforcedPhoneGroupId && (
             <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[11px] text-blue-800">
-              服务端锁定分组：{enforcedPhoneGroupId.slice(0, 8)}
+              服务端锁定分组：{boundGroupName ?? enforcedPhoneGroupId.slice(0, 8)}
             </span>
           )}
           {todayDateBj && (
             <span className="font-mono text-slate-500">北京自然日：{todayDateBj}</span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setBindPanelOpen((v) => !v)}
+            className="rounded border border-sky-300 bg-sky-50 px-2.5 py-1 font-medium text-sky-800 hover:bg-sky-100"
+          >
+            {bindPanelOpen ? "收起绑定码" : "输入绑定码绑组"}
+          </button>
           <button
             type="button"
             onClick={() => setActiveTab("ready")}
@@ -384,6 +529,41 @@ export function MobileClaimWorkbench() {
           </button>
         </div>
       </div>
+
+      {bindPanelOpen ? (
+        <form
+          onSubmit={(e) => void handleBindWithCode(e)}
+          className="flex flex-wrap items-end gap-2 rounded-lg border border-sky-200 bg-sky-50/60 p-3 text-xs"
+        >
+          <div className="min-w-48 flex-1">
+            <label className="block font-medium text-sky-950">电脑端 10 分钟一次性绑定码</label>
+            <input
+              type="text"
+              required
+              value={bindCodeInput}
+              onChange={(e) => setBindCodeInput(e.target.value)}
+              placeholder="粘贴绑定码将本机绑定/切换至指定手机分组"
+              className="mt-1 w-full rounded border border-sky-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+            />
+          </div>
+          <div className="w-40">
+            <label className="block font-medium text-sky-950">本机名称</label>
+            <input
+              type="text"
+              value={bindDeviceName}
+              onChange={(e) => setBindDeviceName(e.target.value)}
+              className="mt-1 w-full rounded border border-sky-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={binding}
+            className="rounded bg-slate-900 px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {binding ? "绑定中..." : "立即绑组"}
+          </button>
+        </form>
+      ) : null}
 
       {actionFeedback && (
         <div
