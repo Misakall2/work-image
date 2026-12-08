@@ -48,6 +48,8 @@ import { registerReferencePostsRoutes } from "./reference-posts/routes.js";
 import { ReferencePostsService } from "./reference-posts/service.js";
 import { registerReviewsRoutes } from "./reviews/routes.js";
 import { ReviewsService } from "./reviews/service.js";
+import { registerSchedulesRoutes } from "./schedules/routes.js";
+import { DailySchedulesService } from "./schedules/service.js";
 import { registerTasksRoutes } from "./tasks/routes.js";
 import { TasksService } from "./tasks/service.js";
 import { registerTemplatesRoutes } from "./templates/routes.js";
@@ -194,6 +196,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const publishRecordsService = options.db
     ? new PublishRecordsService(options.db, options.now)
     : null;
+  const dailySchedulesService = options.db
+    ? new DailySchedulesService(options.db, options.now)
+    : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -276,6 +281,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerPublishRoutes(app, {
     publishRecordsService,
+    authGuards,
+  });
+
+  registerSchedulesRoutes(app, {
+    dailySchedulesService,
     authGuards,
   });
 
