@@ -32,7 +32,7 @@
 | [apps/api/src/p1-gate.e2e.ts](../../apps/api/src/p1-gate.e2e.ts) | 新增 `P1-GATE` 第一批端到端验收套件（覆盖 PRD 用例 03–11、14、样稿 A/B 全流程、多手机分组、跨日 `428`、无损 ZIP 与设备吊销/退出鉴权；支持真实 S3/MinIO 与内存存储双模式） | 允许范围内 |
 | [apps/api/package.json](../../apps/api/package.json) | 新增 `p1:gate:test` 脚本 | 允许范围内 |
 | [package.json](../../package.json) | 根工作区新增 `p1:gate:test` 聚合脚本 | 允许范围内 |
-| [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | 在 `pg16-db-integration` CI Job 中新增 `pnpm p1:gate:test` 端到端验收门禁 | 允许范围内 |
+| [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | 在 `workspace-quality-gate` CI Job 中新增 `pnpm p1:gate:test` 端到端验收门禁 | 允许范围内 |
 | [docs/reports/P1-GATE-report.md](./P1-GATE-report.md) | 归档 Phase 1 第一批端到端验收与准出报告 | 允许范围内 |
 
 ---
@@ -130,7 +130,7 @@ ALL P1-GATE FIRST-BATCH E2E ACCEPTANCE SCENARIOS PASSED (live S3/MinIO (work-ima
 ## 5. 数据库/迁移与外部配置影响
 
 - **数据库迁移**：无新增迁移，严格遵守“只向前不修改历史迁移”底线（`0000_ambitious_hellcat.sql` 与 `0001_phase1a_schema_constraints.sql` 保持原样且在空库重新迁移通过）。
-- **GitHub Actions CI**：在 `.github/workflows/ci.yml` 的 `pg16-db-integration` 任务中接入 `pnpm p1:gate:test`，后续所有 PR 均自动执行 Phase 1 端到端防回归验证。
+- **GitHub Actions CI**：在 `.github/workflows/ci.yml` 的 `workspace-quality-gate` 任务中接入 `pnpm p1:gate:test`，后续所有 PR 均自动执行 Phase 1 端到端防回归验证。
 - **凭据安全**：未读取、打印或提交任何 `.env` 或真实生产凭据；本地 MinIO 测试仅使用 `docker-compose.yml` 内置开发占位值。
 
 ---
