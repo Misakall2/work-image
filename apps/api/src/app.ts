@@ -36,6 +36,8 @@ import {
   ImageSlotsService,
 } from "./images/service.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
+import { registerPublishRoutes } from "./publish/routes.js";
+import { PublishRecordsService } from "./publish/service.js";
 import { registerQuotesRoutes } from "./quotes/routes.js";
 import { QuotesService } from "./quotes/service.js";
 import { registerReferencePostsRoutes } from "./reference-posts/routes.js";
@@ -178,6 +180,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const claimGuardService = options.db
     ? new ClaimGuardService(options.db, options.mediaStore, options.now)
     : null;
+  const publishRecordsService = options.db
+    ? new PublishRecordsService(options.db, options.now)
+    : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -239,6 +244,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerClaimsRoutes(app, {
     claimGuardService,
+    authGuards,
+  });
+
+  registerPublishRoutes(app, {
+    publishRecordsService,
     authGuards,
   });
 

@@ -83,6 +83,10 @@ async function main(): Promise<void> {
       "/api/releases/{releaseId}/assets/{assetId}/content",
       "/api/claims/ready",
       "/api/releases/{releaseId}/bundle.zip",
+      "/api/releases/{releaseId}/publish",
+      "/api/publish-records/{recordId}",
+      "/api/publish-records",
+      "/api/claims/history",
     ]) {
       if (!spec.paths?.[requiredPath]) {
         throw new Error(`Missing required OpenAPI path: ${requiredPath}`);

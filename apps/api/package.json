@@ -18,7 +18,8 @@
     "quotes:test": "tsx src/quotes/quotes.integration.ts",
     "images:test": "tsx src/images/images.integration.ts",
     "reviews:test": "tsx src/reviews/reviews.integration.ts",
-    "claims:test": "tsx src/claims/claims.integration.ts"
+    "claims:test": "tsx src/claims/claims.integration.ts",
+    "publish:test": "tsx src/publish/publish.integration.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.816.0",
