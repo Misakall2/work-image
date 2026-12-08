@@ -14,6 +14,7 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
+import type { ProfileExactMatchAdapter } from "./accounts/profile-match-adapter.js";
 import { registerAccountsRoutes } from "./accounts/routes.js";
 import { AccountsService } from "./accounts/service.js";
 import { parseAllowedOrigins, resolveCsrfHmacKey } from "./auth/csrf.js";
@@ -66,6 +67,7 @@ export interface BuildAppOptions {
   enqueueImageJob?: EnqueueImageJobFn;
   enqueueComposeJob?: EnqueueComposeJobFn;
   mediaStore?: ApiMediaStore;
+  profileExactMatchAdapter?: ProfileExactMatchAdapter;
   now?: () => Date;
 }
 
@@ -161,7 +163,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   const authService = options.db ? new AuthService(options.db, authConfig, options.now) : null;
   const authGuards = createAuthGuards({ authService, authConfig });
-  const accountsService = options.db ? new AccountsService(options.db) : null;
+  const accountsService = options.db
+    ? new AccountsService(options.db, {
+        profileExactMatchAdapter: options.profileExactMatchAdapter,
+      })
+    : null;
   const referencePostsService = options.db ? new ReferencePostsService(options.db) : null;
   const tasksService = options.db ? new TasksService(options.db) : null;
   const templatesService = options.db ? new TemplatesService(options.db) : null;
