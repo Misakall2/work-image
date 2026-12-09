@@ -5,6 +5,8 @@ import {
   AccountListResponseSchema,
   type AuthSessionResponse,
   AuthSessionResponseSchema,
+  type BackupHealthStatusResponse,
+  BackupHealthStatusResponseSchema,
   GenericApiErrorSchema,
   MarkPostReadResponseSchema,
   type PatrolCandidateCard,
@@ -64,6 +66,7 @@ export function PatrolCandidatesWorkbench() {
   const [includeRead, setIncludeRead] = useState<boolean>(false);
 
   const [dashboard, setDashboard] = useState<PatrolCandidatesDashboardResponse | null>(null);
+  const [backupHealth, setBackupHealth] = useState<BackupHealthStatusResponse | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -133,11 +136,29 @@ export function PatrolCandidatesWorkbench() {
     };
   }, []);
 
+  const loadBackupHealth = useCallback(async () => {
+    try {
+      const res = await fetch("/api/ops/backups/status", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const parsed = BackupHealthStatusResponseSchema.safeParse(await res.json());
+        if (parsed.success) {
+          setBackupHealth(parsed.data);
+        }
+      }
+    } catch {
+      // Ignore transient network errors when probing backup health
+    }
+  }, []);
+
   useEffect(() => {
     if (session) {
       void loadDashboard();
+      void loadBackupHealth();
     }
-  }, [session, loadDashboard]);
+  }, [session, loadDashboard, loadBackupHealth]);
 
   const handleStartPatrol = async (mode: "manual_boot" | "history_backfill") => {
     if (!csrfToken) return;
@@ -542,6 +563,33 @@ export function PatrolCandidatesWorkbench() {
 
   return (
     <div className="space-y-6">
+      {/* 0. Daily Backup Anomaly Banner (Tech Spec §4.2) */}
+      {backupHealth?.needsAlertBanner && (
+        <section
+          role="alert"
+          className="rounded-lg border border-rose-300 bg-rose-50 px-5 py-3.5 text-rose-900 shadow-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-rose-900">
+                数据备份异常（{backupHealth.alertReason === "BACKUP_FAILED" ? "备份失败" : "当日漏跑"}）
+              </p>
+              <p className="mt-0.5 text-xs text-rose-800">
+                {backupHealth.alertMessage ??
+                  `今日（${backupHealth.todayDateBj}）尚未检测到校验通过的 PostgreSQL 备份记录。`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadBackupHealth()}
+              className="rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-100"
+            >
+              重新检查备份状态
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* 1. Company Patrol Overview */}
       <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4">
