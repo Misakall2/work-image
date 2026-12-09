@@ -303,6 +303,7 @@ jobs:
           pnpm publish:test
           pnpm schedules:test
           pnpm patrol:test
+          pnpm patrol:metrics:test
           pnpm p1:gate:test
           pnpm worker:relay:test
           pnpm worker:queue:test

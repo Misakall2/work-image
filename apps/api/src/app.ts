@@ -40,6 +40,8 @@ import {
   ImageSlotsService,
 } from "./images/service.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
+import { registerPatrolMetricsRoutes } from "./patrol/metrics-routes.js";
+import { PatrolMetricsService } from "./patrol/metrics-service.js";
 import { registerPatrolRoutes } from "./patrol/routes.js";
 import { type EnqueuePatrolAccountJobFn, PatrolService } from "./patrol/service.js";
 import { registerPublishRoutes } from "./publish/routes.js";
@@ -205,6 +207,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const patrolService = options.db
     ? new PatrolService(options.db, options.enqueuePatrolAccountJob, options.now)
     : null;
+  const patrolMetricsService = options.db
+    ? new PatrolMetricsService(options.db, options.now)
+    : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -297,6 +302,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerPatrolRoutes(app, {
     patrolService,
+    authGuards,
+  });
+
+  registerPatrolMetricsRoutes(app, {
+    patrolMetricsService,
     authGuards,
   });
 
