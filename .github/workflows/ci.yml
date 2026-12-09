@@ -304,6 +304,7 @@ jobs:
           pnpm schedules:test
           pnpm patrol:test
           pnpm patrol:metrics:test
+          pnpm patrol:candidates:test
           pnpm p1:gate:test
           pnpm worker:relay:test
           pnpm worker:queue:test
