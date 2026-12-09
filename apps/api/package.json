@@ -24,6 +24,7 @@
     "schedules:test": "tsx src/schedules/schedules.integration.ts",
     "patrol:test": "tsx src/patrol/patrol.integration.ts",
     "patrol:metrics:test": "tsx src/patrol/metrics-baseline.integration.ts",
+    "patrol:candidates:test": "tsx src/patrol/candidates.integration.ts",
     "p1:gate:test": "tsx src/p1-gate.e2e.ts"
   },
   "dependencies": {
