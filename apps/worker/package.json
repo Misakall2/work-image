@@ -14,7 +14,9 @@
     "compose:test": "tsx src/compose/compose.integration.ts",
     "patrol:test": "tsx src/patrol/patrol.integration.ts",
     "match-publish:test": "tsx src/patrol/match-publish.integration.ts",
-    "mcp:test": "tsx src/mcp/mcp.integration.ts"
+    "mcp:test": "tsx src/mcp/mcp.integration.ts",
+    "ops:test": "tsx src/ops/ops.integration.ts",
+    "ops:backup-drill": "tsx src/ops/drill-cli.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",

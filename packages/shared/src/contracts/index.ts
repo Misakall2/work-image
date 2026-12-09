@@ -24,3 +24,4 @@ export * from "./schedules.js";
 export * from "./patrol.js";
 export * from "./patrol-metrics.js";
 export * from "./patrol-candidates.js";
+export * from "./ops.js";
