@@ -16,6 +16,7 @@ import {
 } from "@work-image/shared";
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { SkillsWorkbenchSection } from "./SkillsWorkbenchSection";
 
 function formatKindLabel(kind: TemplateKind): string {
   if (kind === "writing") return "写作模板";
@@ -225,7 +226,8 @@ export function TemplatesWorkbench() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div>
+      <div className="grid gap-6 lg:grid-cols-12">
       <section className="space-y-4 lg:col-span-5">
         <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3.5">
           <select
@@ -489,6 +491,8 @@ export function TemplatesWorkbench() {
           </form>
         )}
       </section>
+      </div>
+      <SkillsWorkbenchSection csrfToken={csrfToken} />
     </div>
   );
 }
