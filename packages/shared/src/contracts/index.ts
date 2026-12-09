@@ -19,3 +19,4 @@ export * from "./publish-records.js";
 export * from "./schedules.js";
 export * from "./patrol.js";
 export * from "./patrol-metrics.js";
+export * from "./patrol-candidates.js";
