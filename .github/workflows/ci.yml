@@ -318,3 +318,4 @@ jobs:
           pnpm worker:match-publish:test
           pnpm worker:mcp:test
           pnpm worker:ops:test
+          pnpm worker:stress:test

@@ -49,6 +49,7 @@
     "worker:match-publish:test": "pnpm --filter @work-image/worker match-publish:test",
     "worker:mcp:test": "pnpm --filter @work-image/worker mcp:test",
     "worker:ops:test": "pnpm --filter @work-image/worker ops:test",
+    "worker:stress:test": "pnpm --filter @work-image/worker stress:test",
     "ops:backup-drill": "pnpm --filter @work-image/worker ops:backup-drill",
     "db:migrate": "pnpm --filter @work-image/db migrate",
     "db:reset": "pnpm --filter @work-image/db reset",
