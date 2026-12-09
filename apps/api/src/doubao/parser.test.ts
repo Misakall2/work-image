@@ -44,4 +44,24 @@ describe("Doubao template renderer and batch output parser (P1B-04)", () => {
     expect(blocks[2]?.rawToken).toBe("WI-FIRST-11");
     expect(blocks[2]?.hashtags).toEqual(["贵阳瓦工", "贴砖验收"]);
   });
+
+  it("handles Markdown bold/heading wrapped TASK_TOKEN lines from Doubao output", () => {
+    const raw = [
+      "### **[TASK_TOKEN: WI-MD-001]**",
+      "标题：贵阳水电改造报价",
+      "正文：强弱电分管走顶，交叉处包锡箔纸防干扰。",
+      "话题：#贵阳水电",
+      "",
+      "- 【TASK_TOKEN: WI-MD-002】",
+      "标题：成都木工吊顶工艺",
+      "正文：轻钢龙骨双层石膏板转角整板L型切割防开裂。",
+    ].join("\n");
+
+    const blocks = parseBatchDoubaoOutput(raw);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0]?.rawToken).toBe("WI-MD-001");
+    expect(blocks[0]?.title).toBe("贵阳水电改造报价");
+    expect(blocks[1]?.rawToken).toBe("WI-MD-002");
+    expect(blocks[1]?.title).toBe("成都木工吊顶工艺");
+  });
 });
