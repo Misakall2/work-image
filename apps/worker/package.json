@@ -11,7 +11,8 @@
     "check": "tsx src/index.ts --check",
     "relay:test": "tsx src/relay/relay.integration.ts",
     "queue:test": "tsx src/jobs/queue.integration.ts",
-    "compose:test": "tsx src/compose/compose.integration.ts"
+    "compose:test": "tsx src/compose/compose.integration.ts",
+    "patrol:test": "tsx src/patrol/patrol.integration.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",

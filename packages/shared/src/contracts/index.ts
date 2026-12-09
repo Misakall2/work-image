@@ -17,3 +17,4 @@ export * from "./review-releases.js";
 export * from "./claims.js";
 export * from "./publish-records.js";
 export * from "./schedules.js";
+export * from "./patrol.js";

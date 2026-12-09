@@ -40,6 +40,8 @@ import {
   ImageSlotsService,
 } from "./images/service.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
+import { registerPatrolRoutes } from "./patrol/routes.js";
+import { type EnqueuePatrolAccountJobFn, PatrolService } from "./patrol/service.js";
 import { registerPublishRoutes } from "./publish/routes.js";
 import { PublishRecordsService } from "./publish/service.js";
 import { registerQuotesRoutes } from "./quotes/routes.js";
@@ -72,6 +74,7 @@ export interface BuildAppOptions {
   bindCodeRateLimiter?: BindCodeRateLimiter;
   enqueueImageJob?: EnqueueImageJobFn;
   enqueueComposeJob?: EnqueueComposeJobFn;
+  enqueuePatrolAccountJob?: EnqueuePatrolAccountJobFn;
   mediaStore?: ApiMediaStore;
   profileExactMatchAdapter?: ProfileExactMatchAdapter;
   now?: () => Date;
@@ -199,6 +202,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const dailySchedulesService = options.db
     ? new DailySchedulesService(options.db, options.now)
     : null;
+  const patrolService = options.db
+    ? new PatrolService(options.db, options.enqueuePatrolAccountJob, options.now)
+    : null;
   const loginRateLimiter =
     options.loginRateLimiter ??
     new LoginRateLimiter({
@@ -286,6 +292,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerSchedulesRoutes(app, {
     dailySchedulesService,
+    authGuards,
+  });
+
+  registerPatrolRoutes(app, {
+    patrolService,
     authGuards,
   });
 
