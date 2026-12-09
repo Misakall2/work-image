@@ -283,19 +283,38 @@ function parsePgConnectionUrl(databaseUrl: string): ParsedPgConnection {
 
 interface PgToolExecutor {
   mode: "native" | "docker";
+  pgDumpBin?: string;
+  pgRestoreBin?: string;
   dockerContainer?: string;
 }
 
-async function detectPgToolExecutor(preferredContainer?: string): Promise<PgToolExecutor> {
+const TARGET_PG_MAJOR = 16;
+
+async function tryNativePgBinary(binPath: string): Promise<boolean> {
   try {
-    const { stdout } = await execFileAsync("pg_dump", ["--version"], { timeout: 5_000 });
+    const { stdout } = await execFileAsync(binPath, ["--version"], { timeout: 5_000 });
     const match = /(\d+)\./.exec(stdout);
     const major = match ? Number(match[1]) : 0;
-    if (major >= 16) {
-      return { mode: "native" };
-    }
+    // Match exact PG 16 major version so PG 17+ clients don't emit `SET transaction_timeout = 0;`
+    // which fails when restoring into a PostgreSQL 16 server.
+    return major === TARGET_PG_MAJOR;
   } catch {
-    // Native pg_dump >= 16 unavailable; try running postgres:16 Docker container.
+    return false;
+  }
+}
+
+async function detectPgToolExecutor(preferredContainer?: string): Promise<PgToolExecutor> {
+  if (await tryNativePgBinary("pg_dump")) {
+    return { mode: "native", pgDumpBin: "pg_dump", pgRestoreBin: "pg_restore" };
+  }
+
+  const pg16UsrBin = "/usr/lib/postgresql/16/bin/pg_dump";
+  if (await tryNativePgBinary(pg16UsrBin)) {
+    return {
+      mode: "native",
+      pgDumpBin: pg16UsrBin,
+      pgRestoreBin: "/usr/lib/postgresql/16/bin/pg_restore",
+    };
   }
 
   const candidateContainer = preferredContainer || process.env.PG_DOCKER_CONTAINER;
@@ -321,7 +340,7 @@ async function detectPgToolExecutor(preferredContainer?: string): Promise<PgTool
   }
 
   throw new Error(
-    "Neither native pg_dump >= 16 nor a running postgres:16-alpine Docker container is available",
+    "Neither PostgreSQL 16 native pg_dump nor a running postgres:16-alpine Docker container is available",
   );
 }
 
@@ -398,7 +417,7 @@ export function createRealPgDumpRestoreTools(options?: {
 
       if (executor.mode === "native") {
         const { stdout } = await spawnCollect({
-          cmd: "pg_dump",
+          cmd: executor.pgDumpBin ?? "pg_dump",
           args: [
             "--format=custom",
             "--compress=9",
@@ -454,7 +473,7 @@ export function createRealPgDumpRestoreTools(options?: {
       const { stdout } =
         executor.mode === "native"
           ? await spawnCollect({
-              cmd: "pg_restore",
+              cmd: executor.pgRestoreBin ?? "pg_restore",
               args: ["--list"],
               stdinBuffer: archive,
               timeoutMs: 30_000,
@@ -482,7 +501,7 @@ export function createRealPgDumpRestoreTools(options?: {
 
       if (executor.mode === "native") {
         await spawnCollect({
-          cmd: "pg_restore",
+          cmd: executor.pgRestoreBin ?? "pg_restore",
           args: [
             "--no-owner",
             "--no-privileges",
