@@ -39,6 +39,8 @@ import {
   type EnqueueImageJobFn,
   ImageSlotsService,
 } from "./images/service.js";
+import { registerMcpRoutes } from "./mcp/routes.js";
+import { type McpServiceOptions, McpService } from "./mcp/service.js";
 import { HealthLiveResponseSchema, registerOpenApi } from "./openapi.js";
 import { registerPatrolCandidatesRoutes } from "./patrol/candidates-routes.js";
 import { PatrolCandidatesService } from "./patrol/candidates-service.js";
@@ -87,6 +89,7 @@ export interface BuildAppOptions {
   enqueuePatrolAccountJob?: EnqueuePatrolAccountJobFn;
   mediaStore?: ApiMediaStore;
   profileExactMatchAdapter?: ProfileExactMatchAdapter;
+  mcpOptions?: McpServiceOptions;
   now?: () => Date;
 }
 
@@ -217,6 +220,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     ? new DailySchedulesService(options.db, options.now)
     : null;
   const skillsService = options.db ? new SkillsService(options.db, options.now) : null;
+  const mcpService = options.db
+    ? new McpService(options.db, { ...options.mcpOptions, now: options.now })
+    : null;
   const patrolService = options.db
     ? new PatrolService(options.db, options.enqueuePatrolAccountJob, options.now)
     : null;
@@ -328,6 +334,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerSkillsRoutes(app, {
     skillsService,
+    authGuards,
+  });
+
+  registerMcpRoutes(app, {
+    mcpService,
     authGuards,
   });
 

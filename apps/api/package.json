@@ -28,6 +28,7 @@
     "publish:matches:test": "tsx src/publish/matches.integration.ts",
     "topic-batch:test": "tsx src/tasks/topic-batch.integration.ts",
     "skills:test": "tsx src/skills/skills.integration.ts",
+    "mcp:test": "tsx src/mcp/mcp.integration.ts",
     "p1:gate:test": "tsx src/p1-gate.e2e.ts"
   },
   "dependencies": {

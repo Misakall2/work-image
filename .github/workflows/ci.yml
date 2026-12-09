@@ -308,9 +308,11 @@ jobs:
           pnpm publish:matches:test
           pnpm topic-batch:test
           pnpm skills:test
+          pnpm mcp:test
           pnpm p1:gate:test
           pnpm worker:relay:test
           pnpm worker:queue:test
           pnpm worker:compose:test
           pnpm worker:patrol:test
           pnpm worker:match-publish:test
+          pnpm worker:mcp:test
