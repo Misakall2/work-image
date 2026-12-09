@@ -1,7 +1,8 @@
 import type { ParsedDoubaoBlock } from "@work-image/shared";
 
 const PLACEHOLDER_RE = /\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g;
-const TOKEN_LINE_RE = /^(?:\[|【)?\s*TASK_TOKEN\s*[:：]\s*([A-Za-z0-9_-]{4,64})\s*(?:\]|】)?\s*$/;
+const TOKEN_LINE_RE =
+  /^(?:[#*>\-\s]*)(?:\[|【)?\s*TASK_TOKEN\s*[:：]\s*([A-Za-z0-9_-]{4,64})\s*(?:\]|】)?(?:\*{0,2})\s*$/;
 const SECTION_DIVIDER_RE = /^(?:={3,}|-{3,})$/;
 
 export interface RenderTemplateResult {

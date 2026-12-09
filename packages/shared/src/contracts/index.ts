@@ -6,6 +6,7 @@ export * from "./devices.js";
 export * from "./accounts.js";
 export * from "./reference-posts.js";
 export * from "./tasks.js";
+export * from "./topic-groups.js";
 export * from "./templates.js";
 export * from "./doubao.js";
 export * from "./checks.js";

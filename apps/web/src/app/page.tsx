@@ -54,6 +54,12 @@ export default async function HomePage() {
             任务与草稿
           </Link>
           <Link
+            href="/batch"
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            同源批量
+          </Link>
+          <Link
             href="/templates"
             className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >

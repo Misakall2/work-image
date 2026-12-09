@@ -60,6 +60,8 @@ import { registerSchedulesRoutes } from "./schedules/routes.js";
 import { DailySchedulesService } from "./schedules/service.js";
 import { registerTasksRoutes } from "./tasks/routes.js";
 import { TasksService } from "./tasks/service.js";
+import { registerTopicGroupsRoutes } from "./tasks/topic-groups-routes.js";
+import { TopicGroupsService } from "./tasks/topic-groups-service.js";
 import { registerTemplatesRoutes } from "./templates/routes.js";
 import { TemplatesService } from "./templates/service.js";
 
@@ -186,6 +188,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     : null;
   const referencePostsService = options.db ? new ReferencePostsService(options.db) : null;
   const tasksService = options.db ? new TasksService(options.db) : null;
+  const topicGroupsService = options.db ? new TopicGroupsService(options.db, options.now) : null;
   const templatesService = options.db ? new TemplatesService(options.db) : null;
   const doubaoService = options.db ? new DoubaoHandoffService(options.db) : null;
   const copyChecksService = options.db ? new CopyChecksService(options.db) : null;
@@ -262,6 +265,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerTasksRoutes(app, {
     tasksService,
+    authGuards,
+  });
+
+  registerTopicGroupsRoutes(app, {
+    topicGroupsService,
     authGuards,
   });
 

@@ -774,6 +774,7 @@ export class DoubaoHandoffService {
         body: block.body,
         hashtags: block.hashtags,
         blockIndex: block.index,
+        alreadyPopulated: target.draft.body.trim().length > 0,
       });
     }
 
@@ -787,6 +788,7 @@ export class DoubaoHandoffService {
         expectedRevision: row.draft.revision,
         batchToken: row.draft.batchToken,
         currentDraftTitle: row.draft.title,
+        alreadyPopulated: row.draft.body.trim().length > 0,
       }));
 
     return { matched, missingTasks, ambiguousBlocks };
@@ -798,8 +800,41 @@ export class DoubaoHandoffService {
     requestId: string,
     input: BatchImportDoubaoRequest,
   ): Promise<BatchImportDoubaoItemResult[]> {
+    // Prevent accidental double-mapping of two blocks to the same target taskId
+    const seenTaskIds = new Set<string>();
+    for (const item of input.items) {
+      if (seenTaskIds.has(item.taskId)) {
+        throw new AppContractError(
+          400,
+          "VALIDATION_ERROR",
+          `批量回填存在重复目标任务 ${item.taskId}，请先人工核对配对后再提交`,
+        );
+      }
+      seenTaskIds.add(item.taskId);
+    }
+
     const results: BatchImportDoubaoItemResult[] = [];
     for (const item of input.items) {
+      if (input.skipAlreadyPopulated) {
+        const existingDraftRows = await this.db
+          .select({ body: taskCopyDrafts.body })
+          .from(taskCopyDrafts)
+          .where(
+            and(
+              eq(taskCopyDrafts.taskId, item.taskId),
+              eq(taskCopyDrafts.ownerUserId, ownerUserId),
+            ),
+          )
+          .limit(1);
+        if (existingDraftRows[0] && existingDraftRows[0].body.trim().length > 0) {
+          results.push({
+            taskId: item.taskId,
+            status: "skipped_already_populated",
+          });
+          continue;
+        }
+      }
+
       const outcome = await this.importSingleCopyInternal(ownerUserId, deviceId, item.taskId, {
         expectedRevision: item.expectedRevision,
         title: item.title,

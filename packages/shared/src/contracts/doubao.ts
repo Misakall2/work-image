@@ -91,6 +91,7 @@ export const BatchMatchedDoubaoItemSchema = z.object({
   body: z.string(),
   hashtags: z.array(z.string()),
   blockIndex: z.number().int().nonnegative(),
+  alreadyPopulated: z.boolean().default(false),
 });
 export type BatchMatchedDoubaoItem = z.infer<typeof BatchMatchedDoubaoItemSchema>;
 
@@ -102,6 +103,7 @@ export const BatchMissingDoubaoTaskSchema = z.object({
   expectedRevision: z.number().int().positive(),
   batchToken: z.string().nullable(),
   currentDraftTitle: z.string(),
+  alreadyPopulated: z.boolean().default(false),
 });
 export type BatchMissingDoubaoTask = z.infer<typeof BatchMissingDoubaoTaskSchema>;
 
@@ -137,12 +139,14 @@ export type BatchImportDoubaoItemInput = z.infer<typeof BatchImportDoubaoItemInp
 
 export const BatchImportDoubaoRequestSchema = z.object({
   items: z.array(BatchImportDoubaoItemInputSchema).min(1).max(20),
+  /** When true, tasks that already contain non-empty draft body are skipped rather than overwritten (PRD §7.3 gap-fill protection). */
+  skipAlreadyPopulated: z.boolean().default(false),
 });
 export type BatchImportDoubaoRequest = z.infer<typeof BatchImportDoubaoRequestSchema>;
 
 export const BatchImportDoubaoItemResultSchema = z.object({
   taskId: UuidSchema,
-  status: z.enum(["imported", "conflict", "not_found"]),
+  status: z.enum(["imported", "skipped_already_populated", "conflict", "not_found"]),
   taskWorkStatus: TaskWorkStatusSchema.optional(),
   draft: TaskCopyDraftSchema.optional(),
   version: TaskCopyVersionSchema.optional(),
