@@ -34,6 +34,7 @@
     "publish:test": "pnpm --filter @work-image/api publish:test",
     "schedules:test": "pnpm --filter @work-image/api schedules:test",
     "patrol:test": "pnpm --filter @work-image/api patrol:test",
+    "patrol:metrics:test": "pnpm --filter @work-image/api patrol:metrics:test",
     "p1:gate:test": "pnpm --filter @work-image/api p1:gate:test",
     "worker:relay:test": "pnpm --filter @work-image/worker relay:test",
     "worker:queue:test": "pnpm --filter @work-image/worker queue:test",
