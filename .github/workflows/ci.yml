@@ -305,8 +305,10 @@ jobs:
           pnpm patrol:test
           pnpm patrol:metrics:test
           pnpm patrol:candidates:test
+          pnpm publish:matches:test
           pnpm p1:gate:test
           pnpm worker:relay:test
           pnpm worker:queue:test
           pnpm worker:compose:test
           pnpm worker:patrol:test
+          pnpm worker:match-publish:test

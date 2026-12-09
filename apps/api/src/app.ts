@@ -46,6 +46,8 @@ import { registerPatrolMetricsRoutes } from "./patrol/metrics-routes.js";
 import { PatrolMetricsService } from "./patrol/metrics-service.js";
 import { registerPatrolRoutes } from "./patrol/routes.js";
 import { type EnqueuePatrolAccountJobFn, PatrolService } from "./patrol/service.js";
+import { registerPublishMatchesRoutes } from "./publish/matches-routes.js";
+import { PublishMatchesService } from "./publish/matches-service.js";
 import { registerPublishRoutes } from "./publish/routes.js";
 import { PublishRecordsService } from "./publish/service.js";
 import { registerQuotesRoutes } from "./quotes/routes.js";
@@ -203,6 +205,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const publishRecordsService = options.db
     ? new PublishRecordsService(options.db, options.now)
     : null;
+  const publishMatchesService = options.db
+    ? new PublishMatchesService(options.db, options.now)
+    : null;
   const dailySchedulesService = options.db
     ? new DailySchedulesService(options.db, options.now)
     : null;
@@ -297,6 +302,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerPublishRoutes(app, {
     publishRecordsService,
+    authGuards,
+  });
+
+  registerPublishMatchesRoutes(app, {
+    publishMatchesService,
     authGuards,
   });
 

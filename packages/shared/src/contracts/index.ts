@@ -16,6 +16,7 @@ export * from "./image-slots.js";
 export * from "./review-releases.js";
 export * from "./claims.js";
 export * from "./publish-records.js";
+export * from "./publish-matches.js";
 export * from "./schedules.js";
 export * from "./patrol.js";
 export * from "./patrol-metrics.js";
