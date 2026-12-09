@@ -58,6 +58,8 @@ import { registerReviewsRoutes } from "./reviews/routes.js";
 import { ReviewsService } from "./reviews/service.js";
 import { registerSchedulesRoutes } from "./schedules/routes.js";
 import { DailySchedulesService } from "./schedules/service.js";
+import { registerSkillsRoutes } from "./skills/routes.js";
+import { SkillsService } from "./skills/service.js";
 import { registerTasksRoutes } from "./tasks/routes.js";
 import { TasksService } from "./tasks/service.js";
 import { registerTopicGroupsRoutes } from "./tasks/topic-groups-routes.js";
@@ -214,6 +216,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const dailySchedulesService = options.db
     ? new DailySchedulesService(options.db, options.now)
     : null;
+  const skillsService = options.db ? new SkillsService(options.db, options.now) : null;
   const patrolService = options.db
     ? new PatrolService(options.db, options.enqueuePatrolAccountJob, options.now)
     : null;
@@ -320,6 +323,11 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
 
   registerSchedulesRoutes(app, {
     dailySchedulesService,
+    authGuards,
+  });
+
+  registerSkillsRoutes(app, {
+    skillsService,
     authGuards,
   });
 

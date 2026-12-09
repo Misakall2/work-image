@@ -38,6 +38,7 @@
     "patrol:candidates:test": "pnpm --filter @work-image/api patrol:candidates:test",
     "publish:matches:test": "pnpm --filter @work-image/api publish:matches:test",
     "topic-batch:test": "pnpm --filter @work-image/api topic-batch:test",
+    "skills:test": "pnpm --filter @work-image/api skills:test",
     "p1:gate:test": "pnpm --filter @work-image/api p1:gate:test",
     "worker:relay:test": "pnpm --filter @work-image/worker relay:test",
     "worker:queue:test": "pnpm --filter @work-image/worker queue:test",
