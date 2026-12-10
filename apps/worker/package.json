@@ -1,0 +1,33 @@
+{
+  "name": "@work-image/worker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/index.js",
+    "check": "tsx src/index.ts --check",
+    "relay:test": "tsx src/relay/relay.integration.ts",
+    "queue:test": "tsx src/jobs/queue.integration.ts",
+    "compose:test": "tsx src/compose/compose.integration.ts",
+    "patrol:test": "tsx src/patrol/patrol.integration.ts",
+    "match-publish:test": "tsx src/patrol/match-publish.integration.ts",
+    "mcp:test": "tsx src/mcp/mcp.integration.ts",
+    "ops:test": "tsx src/ops/ops.integration.ts",
+    "ops:backup-drill": "tsx src/ops/drill-cli.ts",
+    "stress:test": "NODE_OPTIONS=--max-old-space-size=512 tsx src/stress/combined-2c4g.stress.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@work-image/db": "workspace:*",
+    "@work-image/shared": "workspace:*",
+    "dotenv": "^16.5.0",
+    "drizzle-orm": "^0.43.1",
+    "pg-boss": "^10.1.5",
+    "pino": "^9.7.0",
+    "sharp": "^0.35.6",
+    "zod": "^3.25.0"
+  }
+}
