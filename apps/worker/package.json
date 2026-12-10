@@ -16,7 +16,8 @@
     "match-publish:test": "tsx src/patrol/match-publish.integration.ts",
     "mcp:test": "tsx src/mcp/mcp.integration.ts",
     "ops:test": "tsx src/ops/ops.integration.ts",
-    "ops:backup-drill": "tsx src/ops/drill-cli.ts"
+    "ops:backup-drill": "tsx src/ops/drill-cli.ts",
+    "stress:test": "NODE_OPTIONS=--max-old-space-size=512 tsx src/stress/combined-2c4g.stress.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",

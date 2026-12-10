@@ -7,6 +7,25 @@ import type {
 import sharp, { type OverlayOptions } from "sharp";
 import { validateAndInspectImageBuffer } from "../media/image-security.js";
 
+/**
+ * Enforce Tech Spec §1.3 2C4G memory guards on libvips / Sharp:
+ * Disable internal operation/pixel cache (`sharp.cache(false)`) and pin libvips
+ * thread concurrency to 1 so concurrent patrol + image composition stays well under 768 MB.
+ */
+export function configureSharpMemoryGuards(): {
+  cacheMemoryMax: number;
+  concurrency: number;
+} {
+  sharp.cache(false);
+  sharp.concurrency(1);
+  return {
+    cacheMemoryMax: sharp.cache().memory.max,
+    concurrency: sharp.concurrency(),
+  };
+}
+
+configureSharpMemoryGuards();
+
 export interface RenderableQuoteItem {
   id: string;
   itemName: string;

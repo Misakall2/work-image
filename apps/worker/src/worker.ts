@@ -6,6 +6,7 @@ import {
 } from "@work-image/shared";
 import PgBoss from "pg-boss";
 import pino, { type Logger } from "pino";
+import { configureSharpMemoryGuards } from "./compose/quote-card-renderer.js";
 import type { WorkerEnv } from "./env.js";
 
 export interface BossLike {
@@ -56,12 +57,14 @@ export function createWorkerRuntime(
       if (started) {
         return;
       }
+      const sharpGuard = configureSharpMemoryGuards();
       await boss.start();
       started = true;
       logger.info(
         {
           timezone: BEIJING_TIMEZONE,
           todayBeijingDate: todayBeijingDate(),
+          sharpMemoryGuard: sharpGuard,
           concurrency: {
             patrol: env.WORKER_PATROL_CONCURRENCY,
             imageGen: env.WORKER_IMAGE_GEN_CONCURRENCY,

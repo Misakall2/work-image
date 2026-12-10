@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { loadWorkerEnv } from "./env.js";
 import { type BossLike, createWorkerRuntime } from "./worker.js";
@@ -30,6 +31,8 @@ describe("apps/worker runtime", () => {
     await runtime.start();
     expect(runtime.isStarted()).toBe(true);
     expect(startMock).toHaveBeenCalledTimes(1);
+    expect(sharp.cache().memory.max).toBe(0);
+    expect(sharp.concurrency()).toBe(1);
 
     await runtime.stop();
     expect(runtime.isStarted()).toBe(false);
