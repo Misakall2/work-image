@@ -311,6 +311,7 @@ jobs:
           pnpm mcp:test
           pnpm ops:test
           pnpm p1:gate:test
+          pnpm p2:gate:test
           pnpm worker:relay:test
           pnpm worker:queue:test
           pnpm worker:compose:test

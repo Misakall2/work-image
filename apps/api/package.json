@@ -30,7 +30,8 @@
     "skills:test": "tsx src/skills/skills.integration.ts",
     "mcp:test": "tsx src/mcp/mcp.integration.ts",
     "ops:test": "tsx src/ops/ops.integration.ts",
-    "p1:gate:test": "tsx src/p1-gate.e2e.ts"
+    "p1:gate:test": "tsx src/p1-gate.e2e.ts",
+    "p2:gate:test": "tsx src/p2-gate.e2e.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.816.0",
