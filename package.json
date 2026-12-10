@@ -42,6 +42,7 @@
     "mcp:test": "pnpm --filter @work-image/api mcp:test",
     "ops:test": "pnpm --filter @work-image/api ops:test",
     "p1:gate:test": "pnpm --filter @work-image/api p1:gate:test",
+    "p2:gate:test": "pnpm --filter @work-image/api p2:gate:test",
     "worker:relay:test": "pnpm --filter @work-image/worker relay:test",
     "worker:queue:test": "pnpm --filter @work-image/worker queue:test",
     "worker:compose:test": "pnpm --filter @work-image/worker compose:test",
