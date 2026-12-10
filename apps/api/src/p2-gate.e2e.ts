@@ -1173,7 +1173,7 @@ async function main(): Promise<void> {
     assert.ok(RunTaskSkillResponseSchema.parse(runSkillRes.json()).renderedOutput.includes("贵阳"));
 
     // MCP connection + discover + bind + run + malformed disconnect recovery + schema drift 409
-    const mcpSecret = "sk-p2-gate-ultra-secret-9999";
+    const mcpSecret = "mcp-test-placeholder-token-9999";
     const connRes = await app.inject({
       method: "POST",
       url: "/api/mcp/connections",
