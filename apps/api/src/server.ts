@@ -4,16 +4,29 @@ import { buildApp, createDatabaseHealthChecker, createQueueHealthChecker } from 
 import { parseAllowedOrigins, resolveCsrfHmacKey } from "./auth/csrf.js";
 import { LoginRateLimiter } from "./auth/rate-limit.js";
 import { loadApiEnv } from "./env.js";
+import { S3ApiMediaStore } from "./images/media-store.js";
 import { createS3HealthChecker } from "./s3.js";
 
 async function start(): Promise<void> {
   const env = loadApiEnv();
   const pool = env.DATABASE_URL ? createDbPool(env.DATABASE_URL, env.PG_POOL_MAX) : null;
   const db = pool ? createDb(pool) : null;
+  const mediaStore =
+    env.S3_ENDPOINT && env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY
+      ? new S3ApiMediaStore({
+          endpoint: env.S3_ENDPOINT,
+          region: env.S3_REGION,
+          bucket: env.S3_BUCKET,
+          accessKeyId: env.S3_ACCESS_KEY_ID,
+          secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+          forcePathStyle: env.S3_FORCE_PATH_STYLE,
+        })
+      : undefined;
 
   const app = buildApp({
     logLevel: env.LOG_LEVEL,
     db,
+    mediaStore,
     authConfig: {
       cookieName: env.SESSION_COOKIE_NAME,
       cookieSecure: env.SESSION_COOKIE_SECURE,
