@@ -415,27 +415,30 @@ export function PatrolCandidatesWorkbench() {
 
   if (authLoading) {
     return (
-      <section className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-500">
-        正在校验登录状态与今日候选...
+      <section className="studio-card flex items-center gap-3 p-8 text-sm text-[#7d7267]">
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#e0533c]/30 border-t-[#e0533c]" />
+        正在加载今日巡查进度与候选...
       </section>
     );
   }
 
   if (!session) {
     return (
-      <section className="rounded-lg border border-slate-200 bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">今日巡查候选与旧帖回流</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              登录后可查看公司账号巡查进度、「高于平时」「旧帖回流」「值得看看」候选卡片，并一键勾选业主评论分发到多个目标账号。
+      <section className="studio-card overflow-hidden p-8">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <div className="max-w-xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f2d3cb] bg-[#fdf2ef] px-2.5 py-0.5 text-[11px] font-medium text-[#c44530]">
+              欢迎使用匠图工坊
+            </span>
+            <h2 className="mt-3 text-xl font-semibold text-[#231f1c]">
+              登录后开启今日巡查与内容创作
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#6b6158]">
+              查看全部公司账号的近期巡查进度，自动筛选「高于平时」「旧帖回流」「值得看看」爆款候选，勾选业主真实评论并分发到目标账号开始写稿与配图。
             </p>
           </div>
-          <Link
-            href="/login"
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            前往登录
+          <Link href="/login" className="studio-btn-primary px-6 py-3 text-sm">
+            登录创作工作台 →
           </Link>
         </div>
       </section>
@@ -445,12 +448,18 @@ export function PatrolCandidatesWorkbench() {
   const overview = dashboard?.patrolOverview;
 
   const renderCard = (card: PatrolCandidateCard, accent: "emerald" | "amber" | "slate") => {
+    const topStripCls =
+      accent === "emerald"
+        ? "from-[#e0533c] via-[#ef7a5c] to-[#f5a989]"
+        : accent === "amber"
+          ? "from-[#d9822b] via-[#e9a44b] to-[#f4ca82]"
+          : "from-[#9a8e80] via-[#b8ada0] to-[#d6cdc2]";
     const badgeCls =
       accent === "emerald"
-        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+        ? "bg-[#fdf1ee] text-[#c44530] border-[#f4cdc4]"
         : accent === "amber"
-          ? "bg-amber-50 text-amber-800 border-amber-200"
-          : "bg-slate-100 text-slate-700 border-slate-200";
+          ? "bg-[#fef6e6] text-[#9a5b13] border-[#f2d8a7]"
+          : "bg-[#f3eee7] text-[#5c5249] border-[#e3d9cc]";
     const bucketLabel =
       card.bucket === "above_normal"
         ? "高于平时"
@@ -461,90 +470,97 @@ export function PatrolCandidatesWorkbench() {
     return (
       <article
         key={card.postId}
-        className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-4 shadow-xs"
+        className="studio-card-hover flex flex-col justify-between overflow-hidden"
       >
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className={`rounded border px-2 py-0.5 text-xs font-medium ${badgeCls}`}>
-                {bucketLabel}
-              </span>
-              {card.dayAge !== null && (
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                  第 {card.dayAge} 天
+          <div className={`h-1.5 w-full bg-gradient-to-r ${topStripCls}`} />
+          <div className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badgeCls}`}>
+                  {bucketLabel}
                 </span>
-              )}
-              {card.bodyFetchStatus === "missing" && (
-                <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
-                  缺正文
-                </span>
-              )}
-              {card.isRead && (
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
-                  已看过
-                </span>
-              )}
-            </div>
-            <span className="text-xs text-slate-500">
-              观察：{formatShortTime(card.latestObservedAt)}
-            </span>
-          </div>
-
-          <h4 className="mt-2.5 text-sm font-semibold text-slate-900">
-            {card.title || `（无标题 · ${card.platformPostId}）`}
-          </h4>
-          <p className="mt-1 text-xs text-slate-600">
-            {card.accountNickname}（<span className="font-mono">{card.accountPlatformCode}</span>）
-            {card.publishedDateBj ? ` · 发布于 ${card.publishedDateBj}` : " · 发布日未知"}
-          </p>
-
-          <div className="mt-3 grid grid-cols-2 gap-2 rounded bg-slate-50 p-2.5 text-xs">
-            <div>
-              <span className="text-slate-500">点赞：</span>
-              <strong className="font-mono text-slate-900">
-                {formatMetricValue(card.likesCount)}
-              </strong>
-              {card.oldPostDeltaEvaluation && card.bucket === "old_post_reflow" && (
-                <span className="ml-1.5 text-amber-700">
-                  （{card.oldPostDeltaEvaluation.likesDelta !== null ? `+${card.oldPostDeltaEvaluation.likesDelta}` : "增量未知"}）
-                </span>
-              )}
-            </div>
-            <div>
-              <span className="text-slate-500">评论：</span>
-              <strong className="font-mono text-slate-900">
-                {formatMetricValue(card.commentsCount)}
-              </strong>
-              {card.oldPostDeltaEvaluation && card.bucket === "old_post_reflow" && (
-                <span className="ml-1.5 text-amber-700">
-                  （{card.oldPostDeltaEvaluation.commentsDelta !== null ? `+${card.oldPostDeltaEvaluation.commentsDelta}` : "增量未知"}）
-                </span>
-              )}
-            </div>
-          </div>
-
-          <p className="mt-2.5 text-xs leading-relaxed text-slate-700">{card.reasonSummary}</p>
-
-          {card.newInquiryHighlights.length > 0 && (
-            <div className="mt-2.5 space-y-1.5 rounded border border-amber-200 bg-amber-50/70 p-2.5">
-              <p className="text-xs font-medium text-amber-900">可核实的新增询价/接单评论：</p>
-              {card.newInquiryHighlights.map((inq) => (
-                <p key={inq.id} className="text-xs text-amber-950">
-                  「{inq.content}」
-                  <span className="ml-1 text-[11px] text-amber-700">
-                    — {inq.authorName || "匿名业主"} · {formatShortTime(inq.commentedAt)}
+                {card.dayAge !== null && (
+                  <span className="rounded-full bg-[#f3eee7] px-2.5 py-0.5 text-[11px] text-[#6b6158]">
+                    第 {card.dayAge} 天
                   </span>
-                </p>
-              ))}
+                )}
+                {card.bodyFetchStatus === "missing" && (
+                  <span className="rounded-full border border-[#f2d8a7] bg-[#fef6e6] px-2.5 py-0.5 text-[11px] text-[#9a5b13]">
+                    缺正文
+                  </span>
+                )}
+                {card.isRead && (
+                  <span className="rounded-full bg-[#f3eee7] px-2.5 py-0.5 text-[11px] text-[#8b8075]">
+                    已看过
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-[#92867a]">
+                {formatShortTime(card.latestObservedAt)}
+              </span>
             </div>
-          )}
+
+            <h4 className="mt-3 text-[15px] leading-snug font-semibold text-[#231f1c]">
+              {card.title || `（无标题 · ${card.platformPostId}）`}
+            </h4>
+            <p className="mt-1 text-xs text-[#7d7267]">
+              {card.accountNickname}（<span className="font-mono">{card.accountPlatformCode}</span>）
+              {card.publishedDateBj ? ` · 发布于 ${card.publishedDateBj}` : " · 发布日未知"}
+            </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-[#efe7dc] bg-[#faf7f2] p-3 text-xs">
+              <div>
+                <span className="text-[11px] text-[#85796e]">点赞互动</span>
+                <p className="mt-0.5 font-mono text-base font-semibold text-[#231f1c]">
+                  {formatMetricValue(card.likesCount)}
+                  {card.oldPostDeltaEvaluation && card.bucket === "old_post_reflow" && (
+                    <span className="ml-1.5 text-xs font-medium text-[#b86714]">
+                      {card.oldPostDeltaEvaluation.likesDelta !== null
+                        ? `+${card.oldPostDeltaEvaluation.likesDelta}`
+                        : "增量未知"}
+                    </span>
+                  )}
+                </p>
+              </div>
+              <div>
+                <span className="text-[11px] text-[#85796e]">评论互动</span>
+                <p className="mt-0.5 font-mono text-base font-semibold text-[#231f1c]">
+                  {formatMetricValue(card.commentsCount)}
+                  {card.oldPostDeltaEvaluation && card.bucket === "old_post_reflow" && (
+                    <span className="ml-1.5 text-xs font-medium text-[#b86714]">
+                      {card.oldPostDeltaEvaluation.commentsDelta !== null
+                        ? `+${card.oldPostDeltaEvaluation.commentsDelta}`
+                        : "增量未知"}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-[#574d44]">{card.reasonSummary}</p>
+
+            {card.newInquiryHighlights.length > 0 && (
+              <div className="mt-3 space-y-1.5 rounded-xl border border-[#f2d8a7] bg-[#fffaf0] p-3">
+                <p className="text-[11px] font-semibold text-[#9a5b13]">可核实的新增业主询价评论</p>
+                {card.newInquiryHighlights.map((inq) => (
+                  <p key={inq.id} className="text-xs leading-relaxed text-[#4f3918]">
+                    「{inq.content}」
+                    <span className="ml-1 text-[11px] text-[#9a7138]">
+                      — {inq.authorName || "匿名业主"} · {formatShortTime(inq.commentedAt)}
+                    </span>
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f0e9df] bg-[#fcfaf7] px-5 py-3.5">
           <button
             type="button"
             onClick={() => void handleOpenDetail(card)}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            className="studio-btn-primary px-3.5 py-1.5 text-xs"
           >
             查看详情与选题
           </button>
@@ -552,7 +568,7 @@ export function PatrolCandidatesWorkbench() {
             type="button"
             disabled={busyKey === `dismiss-${card.postId}`}
             onClick={() => void handleDismissCard(card)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="studio-btn-secondary px-3 py-1.5 text-xs disabled:opacity-50"
           >
             {busyKey === `dismiss-${card.postId}` ? "处理中..." : "看过，暂不选"}
           </button>
@@ -567,22 +583,27 @@ export function PatrolCandidatesWorkbench() {
       {backupHealth?.needsAlertBanner && (
         <section
           role="alert"
-          className="rounded-lg border border-rose-300 bg-rose-50 px-5 py-3.5 text-rose-900 shadow-xs"
+          className="rounded-2xl border border-[#f3c5c1] bg-[#fdf2f1] px-5 py-4 text-[#8c231c] shadow-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-rose-900">
-                数据备份异常（{backupHealth.alertReason === "BACKUP_FAILED" ? "备份失败" : "当日漏跑"}）
-              </p>
-              <p className="mt-0.5 text-xs text-rose-800">
-                {backupHealth.alertMessage ??
-                  `今日（${backupHealth.todayDateBj}）尚未检测到校验通过的 PostgreSQL 备份记录。`}
-              </p>
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#e0533c] text-xs font-bold text-white">
+                !
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-[#7a1e18]">
+                  数据备份异常（{backupHealth.alertReason === "BACKUP_FAILED" ? "备份失败" : "当日漏跑"}）
+                </p>
+                <p className="mt-0.5 text-xs text-[#9c342b]">
+                  {backupHealth.alertMessage ??
+                    `今日（${backupHealth.todayDateBj}）尚未检测到校验通过的 PostgreSQL 备份记录。`}
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => void loadBackupHealth()}
-              className="rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-100"
+              className="rounded-xl border border-[#ebb8b3] bg-white px-3.5 py-1.5 text-xs font-medium text-[#8c231c] hover:bg-[#fff7f6]"
             >
               重新检查备份状态
             </button>
@@ -591,21 +612,21 @@ export function PatrolCandidatesWorkbench() {
       )}
 
       {/* 1. Company Patrol Overview */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
+      <section className="studio-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">公司巡查进度与候选总览</h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <h2 className="text-base font-semibold text-[#231f1c]">公司账号巡查与选题总览</h2>
+            <p className="mt-1 text-xs text-[#7d7267]">
               当前登录：{session.user.username}（{session.device.deviceName}） · 北京日期：
-              {dashboard?.todayBeijingDate ?? "—"} · 仅打开首页不会标记已读
+              {dashboard?.todayBeijingDate ?? "—"} · 仅浏览首页不会标记已读
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               disabled={busyKey !== null}
               onClick={() => void handleStartPatrol("manual_boot")}
-              className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="studio-btn-primary px-4 py-2 text-xs disabled:opacity-50"
             >
               {busyKey === "start-manual_boot" ? "启动中..." : "一键启动近 14 天巡查"}
             </button>
@@ -613,7 +634,7 @@ export function PatrolCandidatesWorkbench() {
               type="button"
               disabled={busyKey !== null}
               onClick={() => void handleStartPatrol("history_backfill")}
-              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="studio-btn-secondary px-4 py-2 text-xs disabled:opacity-50"
             >
               {busyKey === "start-history_backfill" ? "启动中..." : "发起历史补录"}
             </button>
@@ -622,59 +643,59 @@ export function PatrolCandidatesWorkbench() {
 
         {feedback && (
           <div
-            className={`mt-4 rounded-md border px-3.5 py-2.5 text-xs ${
+            className={`mt-4 rounded-xl border px-4 py-3 text-xs ${
               feedback.kind === "ok"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-rose-200 bg-rose-50 text-rose-800"
+                ? "border-[#cde6d7] bg-[#eef7f1] text-[#1d5e3c]"
+                : "border-[#f3c5c1] bg-[#fdf2f1] text-[#8c231c]"
             }`}
           >
             {feedback.text}
           </div>
         )}
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-            <p className="text-xs text-slate-500">公司账号总数</p>
-            <p className="mt-1 text-xl font-semibold text-slate-900">
+        <div className="mt-5 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+          <div className="rounded-2xl border border-[#ece4d9] bg-[#faf7f2] p-4">
+            <p className="text-xs font-medium text-[#7d7267]">公司账号总数</p>
+            <p className="mt-2 font-mono text-2xl font-semibold text-[#231f1c]">
               {overview?.totalAccounts ?? 0}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-1 text-[11px] text-[#85796e]">
               已绑主页 {overview?.boundProfileCount ?? 0} 个
             </p>
           </div>
 
-          <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-            <p className="text-xs text-slate-500">待补主页</p>
-            <p className="mt-1 text-xl font-semibold text-amber-700">
+          <div className="rounded-2xl border border-[#f2dec0] bg-[#fffaf0] p-4">
+            <p className="text-xs font-medium text-[#9a5b13]">待补主页链接</p>
+            <p className="mt-2 font-mono text-2xl font-semibold text-[#b86714]">
               {overview?.pendingProfileCount ?? 0}
             </p>
             <Link
               href="/accounts"
-              className="mt-0.5 inline-block text-[11px] font-medium text-sky-700 hover:underline"
+              className="mt-1 inline-block text-[11px] font-medium text-[#c9432d] hover:underline"
             >
               去集中补录 →
             </Link>
           </div>
 
-          <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-            <p className="text-xs text-slate-500">我的固定发帖名单</p>
-            <p className="mt-1 text-xl font-semibold text-slate-900">
+          <div className="rounded-2xl border border-[#ece4d9] bg-[#faf7f2] p-4">
+            <p className="text-xs font-medium text-[#7d7267]">我的固定发帖名单</p>
+            <p className="mt-2 font-mono text-2xl font-semibold text-[#231f1c]">
               {overview?.fixedPostingCount ?? 0}
             </p>
             <Link
               href="/schedules"
-              className="mt-0.5 inline-block text-[11px] font-medium text-sky-700 hover:underline"
+              className="mt-1 inline-block text-[11px] font-medium text-[#c9432d] hover:underline"
             >
               查看今日排期 →
             </Link>
           </div>
 
-          <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-            <p className="text-xs text-slate-500">当前活跃候选</p>
-            <p className="mt-1 text-xl font-semibold text-emerald-700">
+          <div className="rounded-2xl border border-[#f4cdc4] bg-[#fdf2ef] p-4">
+            <p className="text-xs font-medium text-[#b63c28]">当前活跃候选</p>
+            <p className="mt-2 font-mono text-2xl font-semibold text-[#c9432d]">
               {dashboard?.counts.totalActiveCandidates ?? 0}
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-1 text-[11px] text-[#9c4c3c]">
               高于平时 {dashboard?.counts.aboveNormalCount ?? 0} · 回流{" "}
               {dashboard?.counts.oldPostReflowCount ?? 0}
             </p>
@@ -682,20 +703,20 @@ export function PatrolCandidatesWorkbench() {
         </div>
 
         {/* Separate Recent Patrol & History Backfill Progress (PRD §3.3.1) */}
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-md border border-slate-200 p-3 text-xs">
+        <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+          <div className="rounded-2xl border border-[#ece4d9] bg-[#fffdfa] p-4 text-xs">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-800">近期巡查（近 14 天）</span>
-              <span className="text-slate-500">
+              <span className="font-semibold text-[#3d352e]">近期巡查（近 14 天）</span>
+              <span className="rounded-full bg-[#f3eee7] px-2 py-0.5 text-[11px] text-[#7d7267]">
                 {overview?.latestRecentRun
                   ? formatShortTime(overview.latestRecentRun.startedAt)
                   : "暂无记录"}
               </span>
             </div>
             {overview?.latestRecentRun ? (
-              <p className="mt-1.5 text-slate-600">
+              <p className="mt-2 text-[#574d44]">
                 有效覆盖{" "}
-                <strong className="font-mono text-slate-900">
+                <strong className="font-mono text-[#231f1c]">
                   {overview.latestRecentRun.coverage.validCount}/
                   {overview.latestRecentRun.coverage.totalAccounts}
                 </strong>
@@ -704,30 +725,30 @@ export function PatrolCandidatesWorkbench() {
                 {overview.latestRecentRun.coverage.pendingProfileCount}）
               </p>
             ) : (
-              <p className="mt-1.5 text-slate-500">尚未执行过近期巡查。</p>
+              <p className="mt-2 text-[#8b8075]">尚未执行过近期巡查，点击右上角即可启动。</p>
             )}
           </div>
 
-          <div className="rounded-md border border-slate-200 p-3 text-xs">
+          <div className="rounded-2xl border border-[#ece4d9] bg-[#fffdfa] p-4 text-xs">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-800">历史作品补录（&gt; 14 天）</span>
-              <span className="text-slate-500">
+              <span className="font-semibold text-[#3d352e]">历史作品补录（&gt; 14 天）</span>
+              <span className="rounded-full bg-[#f3eee7] px-2 py-0.5 text-[11px] text-[#7d7267]">
                 {overview?.latestHistoryRun
                   ? formatShortTime(overview.latestHistoryRun.startedAt)
                   : "暂无记录"}
               </span>
             </div>
             {overview?.latestHistoryRun ? (
-              <p className="mt-1.5 text-slate-600">
+              <p className="mt-2 text-[#574d44]">
                 已完成{" "}
-                <strong className="font-mono text-slate-900">
+                <strong className="font-mono text-[#231f1c]">
                   {overview.latestHistoryRun.coverage.validCount}/
                   {overview.latestHistoryRun.coverage.totalAccounts}
                 </strong>
                 （历史补录不阻断近期候选查看）
               </p>
             ) : (
-              <p className="mt-1.5 text-slate-500">尚未发起过历史作品补录。</p>
+              <p className="mt-2 text-[#8b8075]">尚未发起过历史作品补录。</p>
             )}
           </div>
         </div>
@@ -773,38 +794,38 @@ export function PatrolCandidatesWorkbench() {
       </section>
 
       {/* 2. Filter Bar */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-1.5 text-slate-700">
-            <span>平台</span>
+      <section className="studio-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2 text-[#574d44]">
+            <span className="font-medium">平台</span>
             <select
               value={platform}
               onChange={(e) => setPlatform(e.target.value as Platform)}
-              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              className="border px-3 py-1.5 text-xs text-[#231f1c]"
             >
               <option value="xhs">小红书</option>
               <option value="douyin">抖音</option>
             </select>
           </label>
 
-          <label className="flex items-center gap-1.5 text-slate-700">
-            <span>高于平时门槛</span>
+          <label className="flex items-center gap-2 text-[#574d44]">
+            <span className="font-medium">高于平时门槛</span>
             <select
               value={String(ratioThreshold)}
               onChange={(e) => setRatioThreshold(Number(e.target.value))}
-              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              className="border px-3 py-1.5 text-xs text-[#231f1c]"
             >
               <option value="1.5">1.5 倍中位数（默认）</option>
               <option value="2">2.0 倍中位数（候选较多时）</option>
             </select>
           </label>
 
-          <label className="flex cursor-pointer items-center gap-1.5 text-slate-700">
+          <label className="flex cursor-pointer items-center gap-2 text-[#574d44]">
             <input
               type="checkbox"
               checked={includeRead}
               onChange={(e) => setIncludeRead(e.target.checked)}
-              className="rounded border-slate-300"
+              className="h-3.5 w-3.5 rounded accent-[#e0533c]"
             />
             <span>显示已看过的近期候选</span>
           </label>
@@ -814,19 +835,80 @@ export function PatrolCandidatesWorkbench() {
           type="button"
           disabled={loading}
           onClick={() => void loadDashboard()}
-          className="rounded border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="studio-btn-secondary px-3.5 py-1.5 text-xs disabled:opacity-50"
         >
           {loading ? "刷新中..." : "刷新候选"}
         </button>
       </section>
 
-      {/* 3. Empty State or 3 Candidate Buckets */}
+      {/* 3. Guided Studio Onboarding Empty State or 3 Candidate Buckets */}
       {dashboard && dashboard.counts.totalActiveCandidates === 0 ? (
-        <section className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
-          <p className="text-sm font-medium text-slate-800">当前暂无待处理候选</p>
-          <p className="mt-1.5 text-xs text-slate-500">
-            {dashboard.emptyStateReason ?? "已评估范围内暂无符合条件的候选作品。"}
-          </p>
+        <section className="studio-card p-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="inline-flex items-center rounded-full border border-[#f2d3cb] bg-[#fdf2ef] px-3 py-1 text-[11px] font-medium text-[#c44530]">
+              开始你的今日内容创作
+            </span>
+            <h3 className="mt-3 text-lg font-semibold text-[#231f1c]">当前暂无待处理巡查候选</h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#7d7267]">
+              {dashboard.emptyStateReason ?? "已评估范围内暂无符合条件的候选作品。"}
+            </p>
+          </div>
+
+          <div className="mt-7 grid gap-4 md:grid-cols-3">
+            <Link
+              href="/accounts"
+              className="studio-card-hover group flex flex-col justify-between p-5"
+            >
+              <div>
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#fdf1ee] font-mono text-xs font-semibold text-[#e0533c]">
+                  01
+                </span>
+                <h4 className="mt-3 text-sm font-semibold text-[#231f1c] group-hover:text-[#c9432d]">
+                  录入或批量导入账号
+                </h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#7d7267]">
+                  支持一次性导入 50 个公司账号表格，勾选自己的固定发帖名单与工种语气。
+                </p>
+              </div>
+              <span className="mt-4 text-xs font-medium text-[#e0533c]">前往账号资料卡 →</span>
+            </Link>
+
+            <Link
+              href="/reference-posts"
+              className="studio-card-hover group flex flex-col justify-between p-5"
+            >
+              <div>
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#fef6e6] font-mono text-xs font-semibold text-[#b86714]">
+                  02
+                </span>
+                <h4 className="mt-3 text-sm font-semibold text-[#231f1c] group-hover:text-[#c9432d]">
+                  收录优质爆款参考
+                </h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#7d7267]">
+                  手动收录同城高赞装修笔记，或启动巡查后自动带入高互动参考作品。
+                </p>
+              </div>
+              <span className="mt-4 text-xs font-medium text-[#e0533c]">前往参考作品库 →</span>
+            </Link>
+
+            <Link
+              href="/tasks"
+              className="studio-card-hover group flex flex-col justify-between p-5"
+            >
+              <div>
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#eef7f1] font-mono text-xs font-semibold text-[#1d5e3c]">
+                  03
+                </span>
+                <h4 className="mt-3 text-sm font-semibold text-[#231f1c] group-hover:text-[#c9432d]">
+                  进入笔记创作与出图
+                </h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#7d7267]">
+                  一键准备豆包指令、文案查词查重、报价清单渲染、审核定稿并推送至手机取稿。
+                </p>
+              </div>
+              <span className="mt-4 text-xs font-medium text-[#e0533c]">前往笔记创作台 →</span>
+            </Link>
+          </div>
         </section>
       ) : (
         <div className="space-y-6">

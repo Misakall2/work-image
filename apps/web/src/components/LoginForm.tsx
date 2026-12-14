@@ -6,12 +6,14 @@ import {
   GenericApiErrorSchema,
 } from "@work-image/shared";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 
 export function LoginForm() {
+  const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [deviceName, setDeviceName] = useState("电脑工作台");
+  const [deviceName, setDeviceName] = useState("电脑创作台");
   const [session, setSession] = useState<AuthSessionResponse | null>(null);
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
@@ -32,7 +34,6 @@ export function LoginForm() {
           const parsed = AuthSessionResponseSchema.safeParse(await res.json());
           if (parsed.success) {
             setSession(parsed.data);
-            // Synchronizer CSRF token is kept strictly in memory state (never localStorage/Cookie).
             setCsrfToken(parsed.data.csrfToken);
           }
         }
@@ -79,6 +80,8 @@ export function LoginForm() {
       setSession(parsedSession);
       setCsrfToken(parsedSession.csrfToken);
       setPassword("");
+      router.push("/");
+      router.refresh();
     } catch {
       setErrorMessage("无法连接到工作台认证服务，请确认 API 服务已启动");
     } finally {
@@ -112,43 +115,57 @@ export function LoginForm() {
   }
 
   if (checking) {
-    return <p className="text-sm text-slate-500">正在检查当前会话状态...</p>;
+    return (
+      <div className="flex items-center gap-2.5 py-6 text-sm text-[#7d7267]">
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#e0533c]/30 border-t-[#e0533c]" />
+        正在校验登录状态...
+      </div>
+    );
   }
 
   if (session) {
     return (
       <div className="space-y-4">
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-          <p className="font-medium">已登录私人工作台</p>
-          <p className="mt-1 text-xs text-emerald-800">
-            运营者：<span className="font-mono">{session.user.username}</span> · 设备：
-            {session.device.deviceName}（{session.device.deviceType}）
-          </p>
-          <p className="mt-1 text-xs text-emerald-700">
-            Synchronizer CSRF 令牌已加载至页面内存态（不写入本地存储）。
-          </p>
+        <div className="rounded-2xl border border-[#cde6d7] bg-[#eef7f1] p-4 text-sm text-[#1d5e3c]">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1d5e3c] text-xs font-semibold text-white">
+              {session.user.username.slice(0, 2).toUpperCase()}
+            </span>
+            <div>
+              <p className="font-semibold">已登录工作台</p>
+              <p className="mt-0.5 text-xs text-[#2b724d]">
+                {session.user.username} · {session.device.deviceName}
+              </p>
+            </div>
+          </div>
         </div>
 
         {errorMessage ? (
-          <p className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
             {errorMessage}
           </p>
         ) : null}
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
+          <Link
+            href="/"
+            className="studio-btn-primary w-full px-4 py-2.5 text-center text-sm"
+          >
+            进入今日工作台
+          </Link>
           <Link
             href="/accounts"
-            className="w-full rounded-md bg-slate-900 px-4 py-2 text-center text-sm font-medium text-white hover:bg-slate-800"
+            className="studio-btn-secondary w-full px-4 py-2.5 text-center text-sm"
           >
-            进入账号资料卡管理
+            前往账号资料卡
           </Link>
           <button
             type="button"
             disabled={submitting}
             onClick={() => void handleLogout()}
-            className="w-full rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="w-full rounded-xl px-4 py-2 text-xs font-medium text-[#7d7267] hover:bg-[#f3eee7] hover:text-[#231f1c] disabled:opacity-50"
           >
-            {submitting ? "退出中..." : "退出当前会话"}
+            {submitting ? "退出中..." : "退出当前账号"}
           </button>
         </div>
       </div>
@@ -158,7 +175,7 @@ export function LoginForm() {
   return (
     <form onSubmit={(e) => void handleLogin(e)} className="space-y-4">
       <div>
-        <label htmlFor="username" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="username" className="block text-xs font-medium text-[#574d44]">
           工作台账号
         </label>
         <input
@@ -169,13 +186,13 @@ export function LoginForm() {
           autoComplete="username"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+          className="mt-1.5 block w-full border px-3.5 py-2.5 text-sm text-[#231f1c] placeholder:text-[#a89d91]"
           placeholder="请输入运营者账号"
         />
       </div>
 
       <div>
-        <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="password" className="block text-xs font-medium text-[#574d44]">
           登录密码
         </label>
         <input
@@ -186,13 +203,13 @@ export function LoginForm() {
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+          className="mt-1.5 block w-full border px-3.5 py-2.5 text-sm text-[#231f1c] placeholder:text-[#a89d91]"
           placeholder="请输入密码"
         />
       </div>
 
       <div>
-        <label htmlFor="deviceName" className="block text-sm font-medium text-slate-700">
+        <label htmlFor="deviceName" className="block text-xs font-medium text-[#574d44]">
           当前设备名称
         </label>
         <input
@@ -201,12 +218,12 @@ export function LoginForm() {
           type="text"
           value={deviceName}
           onChange={(e) => setDeviceName(e.target.value)}
-          className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+          className="mt-1.5 block w-full border px-3.5 py-2.5 text-sm text-[#231f1c]"
         />
       </div>
 
       {errorMessage ? (
-        <p className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
           {errorMessage}
         </p>
       ) : null}
@@ -214,9 +231,9 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={submitting}
-        className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+        className="studio-btn-primary mt-2 w-full px-4 py-2.5 text-sm disabled:opacity-50"
       >
-        {submitting ? "登录中..." : "登录工作台"}
+        {submitting ? "登录中..." : "进入创作工作台"}
       </button>
     </form>
   );
