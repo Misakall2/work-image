@@ -1,1 +1,159 @@
 @import "tailwindcss";
+
+/* ============================================================================
+ * 匠图工坊 · 温暖内容创作台设计系统（Warm Editorial Studio Theme）
+ * Palette: Warm Linen Canvas (#F7F4EF), Ivory Cards (#FFFFFF),
+ *          Espresso Charcoal Ink (#231F1C), Terracotta Coral Accent (#E0533C)
+ * ============================================================================ */
+@theme {
+  --color-slate-50: #faf8f4;
+  --color-slate-100: #f3eee7;
+  --color-slate-200: #e7dfd4;
+  --color-slate-300: #d8cdc0;
+  --color-slate-400: #a89d91;
+  --color-slate-500: #7d7267;
+  --color-slate-600: #61574e;
+  --color-slate-700: #49413a;
+  --color-slate-800: #322c27;
+  --color-slate-900: #231f1c;
+  --color-slate-950: #171412;
+
+  --color-studio-canvas: #f7f4ef;
+  --color-studio-sidebar: #f1ece4;
+  --color-studio-surface: #ffffff;
+  --color-studio-border: #e7dfd4;
+  --color-studio-accent: #e0533c;
+  --color-studio-accent-hover: #c9432d;
+  --color-studio-accent-soft: #fdf1ee;
+  --color-studio-accent-border: #f5cfc7;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --studio-shadow-card:
+      0 1px 2px rgba(45, 34, 24, 0.04), 0 10px 28px -16px rgba(45, 34, 24, 0.12);
+    --studio-shadow-hover:
+      0 4px 12px rgba(45, 34, 24, 0.06), 0 16px 36px -16px rgba(45, 34, 24, 0.16);
+  }
+
+  html {
+    font-family:
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+      "Segoe UI", sans-serif;
+    background-color: #f7f4ef;
+    color: #231f1c;
+  }
+
+  body {
+    background-color: #f7f4ef;
+    background-image: radial-gradient(
+      ellipse 80% 50% at 85% 0%,
+      rgba(224, 83, 60, 0.045),
+      transparent 65%
+    );
+    color: #231f1c;
+    min-height: 100vh;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    border-radius: 0.75rem;
+    border-color: #ddd3c6;
+    background-color: #fffdfa;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      background-color 150ms ease;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: #e0533c;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(224, 83, 60, 0.14);
+  }
+
+  button {
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease,
+      transform 120ms ease;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.studio-card {
+  background-color: #ffffff;
+  border: 1px solid #e8e0d5;
+  border-radius: 1rem;
+  box-shadow: var(--studio-shadow-card);
+}
+
+.studio-card-hover {
+  background-color: #ffffff;
+  border: 1px solid #e8e0d5;
+  border-radius: 1rem;
+  box-shadow: var(--studio-shadow-card);
+  transition:
+    box-shadow 200ms ease,
+    border-color 200ms ease,
+    transform 200ms ease;
+}
+
+.studio-card-hover:hover {
+  border-color: #dbcbb8;
+  box-shadow: var(--studio-shadow-hover);
+  transform: translateY(-1px);
+}
+
+.studio-btn-primary {
+  background-color: #e0533c;
+  color: #ffffff;
+  border-radius: 0.75rem;
+  font-weight: 500;
+  box-shadow: 0 2px 8px -2px rgba(224, 83, 60, 0.45);
+}
+
+.studio-btn-primary:hover:not(:disabled) {
+  background-color: #c9432d;
+  box-shadow: 0 4px 12px -2px rgba(201, 67, 45, 0.5);
+}
+
+.studio-btn-secondary {
+  background-color: #ffffff;
+  color: #3d352e;
+  border: 1px solid #ddd3c6;
+  border-radius: 0.75rem;
+  font-weight: 500;
+}
+
+.studio-btn-secondary:hover:not(:disabled) {
+  background-color: #faf7f2;
+  border-color: #cbbba8;
+}
+
+/* Soft warm scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d8cdc0;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #bfb09e;
+}
