@@ -24,6 +24,7 @@ import {
 } from "@work-image/shared";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { pickEditorialCover } from "./StudioDemoVisuals";
 
 function formatShortTime(iso: string | null): string {
   if (!iso) return "—";
@@ -448,12 +449,6 @@ export function PatrolCandidatesWorkbench() {
   const overview = dashboard?.patrolOverview;
 
   const renderCard = (card: PatrolCandidateCard, accent: "emerald" | "amber" | "slate") => {
-    const topStripCls =
-      accent === "emerald"
-        ? "from-[#e0533c] via-[#ef7a5c] to-[#f5a989]"
-        : accent === "amber"
-          ? "from-[#d9822b] via-[#e9a44b] to-[#f4ca82]"
-          : "from-[#9a8e80] via-[#b8ada0] to-[#d6cdc2]";
     const badgeCls =
       accent === "emerald"
         ? "bg-[#fdf1ee] text-[#c44530] border-[#f4cdc4]"
@@ -467,87 +462,104 @@ export function PatrolCandidatesWorkbench() {
           ? "旧帖回流"
           : "值得看看";
 
+    const cover = pickEditorialCover(`${card.title ?? ""} ${card.accountNickname}`);
+
     return (
       <article
         key={card.postId}
-        className="studio-card-hover flex flex-col justify-between overflow-hidden"
+        className="studio-card studio-card-hover group flex flex-col justify-between overflow-hidden"
       >
         <div>
-          <div className={`h-1.5 w-full bg-gradient-to-r ${topStripCls}`} />
-          <div className="p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badgeCls}`}>
-                  {bucketLabel}
+          {/* Xiaohongshu Editorial Cover Header */}
+          <div
+            onClick={() => void handleOpenDetail(card)}
+            className="relative aspect-[4/3] w-full cursor-pointer overflow-hidden bg-[#efe8de]"
+          >
+            <img
+              src={cover.src}
+              alt={card.title || card.accountNickname}
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+            />
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/45 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/60 to-transparent" />
+
+            <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold shadow-xs backdrop-blur-xs ${badgeCls}`}
+              >
+                {bucketLabel}
+              </span>
+              {card.dayAge !== null && (
+                <span className="rounded-full bg-black/45 px-2 py-0.5 text-[10.5px] font-medium text-white backdrop-blur-xs">
+                  第 {card.dayAge} 天
                 </span>
-                {card.dayAge !== null && (
-                  <span className="rounded-full bg-[#f3eee7] px-2.5 py-0.5 text-[11px] text-[#6b6158]">
-                    第 {card.dayAge} 天
-                  </span>
-                )}
-                {card.bodyFetchStatus === "missing" && (
-                  <span className="rounded-full border border-[#f2d8a7] bg-[#fef6e6] px-2.5 py-0.5 text-[11px] text-[#9a5b13]">
-                    缺正文
-                  </span>
-                )}
-                {card.isRead && (
-                  <span className="rounded-full bg-[#f3eee7] px-2.5 py-0.5 text-[11px] text-[#8b8075]">
-                    已看过
-                  </span>
-                )}
+              )}
+              {card.bodyFetchStatus === "missing" && (
+                <span className="rounded-full bg-amber-500/90 px-2 py-0.5 text-[10.5px] font-medium text-white">
+                  缺正文
+                </span>
+              )}
+              {card.isRead && (
+                <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10.5px] text-[#574d44]">
+                  已看过
+                </span>
+              )}
+            </div>
+
+            <div className="absolute right-3 bottom-3 left-3 flex items-center justify-between text-[11px] font-medium text-white">
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-black/45 px-2.5 py-0.5 backdrop-blur-xs">
+                  ♥ {formatMetricValue(card.likesCount)}
+                  {card.oldPostDeltaEvaluation?.likesDelta ? (
+                    <span className="ml-1 text-amber-300">
+                      +{card.oldPostDeltaEvaluation.likesDelta}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="rounded-full bg-black/45 px-2.5 py-0.5 backdrop-blur-xs">
+                  💬 {formatMetricValue(card.commentsCount)}
+                  {card.oldPostDeltaEvaluation?.commentsDelta ? (
+                    <span className="ml-1 text-amber-300">
+                      +{card.oldPostDeltaEvaluation.commentsDelta}
+                    </span>
+                  ) : null}
+                </span>
               </div>
-              <span className="text-[11px] text-[#92867a]">
+              <span className="font-mono text-[10px] text-white/85">
                 {formatShortTime(card.latestObservedAt)}
               </span>
             </div>
+          </div>
 
-            <h4 className="mt-3 text-[15px] leading-snug font-semibold text-[#231f1c]">
+          <div className="p-4">
+            <h4
+              onClick={() => void handleOpenDetail(card)}
+              className="line-clamp-2 cursor-pointer text-[14.5px] leading-snug font-semibold text-[#231f1c] group-hover:text-[#c9432d]"
+            >
               {card.title || `（无标题 · ${card.platformPostId}）`}
             </h4>
-            <p className="mt-1 text-xs text-[#7d7267]">
-              {card.accountNickname}（<span className="font-mono">{card.accountPlatformCode}</span>）
-              {card.publishedDateBj ? ` · 发布于 ${card.publishedDateBj}` : " · 发布日未知"}
-            </p>
-
-            <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-[#efe7dc] bg-[#faf7f2] p-3 text-xs">
-              <div>
-                <span className="text-[11px] text-[#85796e]">点赞互动</span>
-                <p className="mt-0.5 font-mono text-base font-semibold text-[#231f1c]">
-                  {formatMetricValue(card.likesCount)}
-                  {card.oldPostDeltaEvaluation && card.bucket === "old_post_reflow" && (
-                    <span className="ml-1.5 text-xs font-medium text-[#b86714]">
-                      {card.oldPostDeltaEvaluation.likesDelta !== null
-                        ? `+${card.oldPostDeltaEvaluation.likesDelta}`
-                        : "增量未知"}
-                    </span>
-                  )}
-                </p>
-              </div>
-              <div>
-                <span className="text-[11px] text-[#85796e]">评论互动</span>
-                <p className="mt-0.5 font-mono text-base font-semibold text-[#231f1c]">
-                  {formatMetricValue(card.commentsCount)}
-                  {card.oldPostDeltaEvaluation && card.bucket === "old_post_reflow" && (
-                    <span className="ml-1.5 text-xs font-medium text-[#b86714]">
-                      {card.oldPostDeltaEvaluation.commentsDelta !== null
-                        ? `+${card.oldPostDeltaEvaluation.commentsDelta}`
-                        : "增量未知"}
-                    </span>
-                  )}
-                </p>
-              </div>
+            <div className="mt-2 flex items-center gap-2 text-xs text-[#7d7267]">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#f5e7e1] text-[10px] font-semibold text-[#c44530]">
+                {card.accountNickname.slice(0, 1)}
+              </span>
+              <span className="truncate font-medium text-[#4f463e]">{card.accountNickname}</span>
+              <span className="ml-auto shrink-0 font-mono text-[10.5px] text-[#92867a]">
+                {card.publishedDateBj ?? "日期未知"}
+              </span>
             </div>
 
-            <p className="mt-3 text-xs leading-relaxed text-[#574d44]">{card.reasonSummary}</p>
+            <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[#6b6158]">
+              {card.reasonSummary}
+            </p>
 
             {card.newInquiryHighlights.length > 0 && (
               <div className="mt-3 space-y-1.5 rounded-xl border border-[#f2d8a7] bg-[#fffaf0] p-3">
-                <p className="text-[11px] font-semibold text-[#9a5b13]">可核实的新增业主询价评论</p>
-                {card.newInquiryHighlights.map((inq) => (
-                  <p key={inq.id} className="text-xs leading-relaxed text-[#4f3918]">
+                <p className="text-[11px] font-semibold text-[#9a5b13]">业主新询价线索</p>
+                {card.newInquiryHighlights.slice(0, 2).map((inq) => (
+                  <p key={inq.id} className="line-clamp-2 text-xs leading-relaxed text-[#4f3918]">
                     「{inq.content}」
-                    <span className="ml-1 text-[11px] text-[#9a7138]">
-                      — {inq.authorName || "匿名业主"} · {formatShortTime(inq.commentedAt)}
+                    <span className="ml-1 text-[10.5px] text-[#9a7138]">
+                      — {inq.authorName || "匿名业主"}
                     </span>
                   </p>
                 ))}
@@ -556,13 +568,13 @@ export function PatrolCandidatesWorkbench() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f0e9df] bg-[#fcfaf7] px-5 py-3.5">
+        <div className="flex items-center justify-between gap-2 border-t border-[#f0e9df] bg-[#fcfaf7] px-4 py-3">
           <button
             type="button"
             onClick={() => void handleOpenDetail(card)}
             className="studio-btn-primary px-3.5 py-1.5 text-xs"
           >
-            查看详情与选题
+            查看详情并选题
           </button>
           <button
             type="button"
@@ -570,7 +582,7 @@ export function PatrolCandidatesWorkbench() {
             onClick={() => void handleDismissCard(card)}
             className="studio-btn-secondary px-3 py-1.5 text-xs disabled:opacity-50"
           >
-            {busyKey === `dismiss-${card.postId}` ? "处理中..." : "看过，暂不选"}
+            {busyKey === `dismiss-${card.postId}` ? "处理中..." : "暂不选"}
           </button>
         </div>
       </article>
@@ -579,35 +591,27 @@ export function PatrolCandidatesWorkbench() {
 
   return (
     <div className="space-y-6">
-      {/* 0. Daily Backup Anomaly Banner (Tech Spec §4.2) */}
+      {/* 0. Compact Daily Backup Status Pill (only shown on anomaly) */}
       {backupHealth?.needsAlertBanner && (
         <section
           role="alert"
-          className="rounded-2xl border border-[#f3c5c1] bg-[#fdf2f1] px-5 py-4 text-[#8c231c] shadow-xs"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f1dab0] bg-[#fef8eb] px-4 py-2.5 text-xs text-[#8a5110]"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#e0533c] text-xs font-bold text-white">
-                !
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-[#7a1e18]">
-                  数据备份异常（{backupHealth.alertReason === "BACKUP_FAILED" ? "备份失败" : "当日漏跑"}）
-                </p>
-                <p className="mt-0.5 text-xs text-[#9c342b]">
-                  {backupHealth.alertMessage ??
-                    `今日（${backupHealth.todayDateBj}）尚未检测到校验通过的 PostgreSQL 备份记录。`}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadBackupHealth()}
-              className="rounded-xl border border-[#ebb8b3] bg-white px-3.5 py-1.5 text-xs font-medium text-[#8c231c] hover:bg-[#fff7f6]"
-            >
-              重新检查备份状态
-            </button>
+          <div className="flex items-center gap-2.5">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+            <span>
+              <strong>今日自动备份待补跑</strong>：
+              {backupHealth.alertMessage ??
+                `尚未检测到 ${backupHealth.todayDateBj} 的自动备份记录。`}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => void loadBackupHealth()}
+            className="rounded-lg border border-[#e7ca94] bg-white px-2.5 py-1 text-[11px] font-medium text-[#8a5110] hover:bg-[#fffaf0]"
+          >
+            重新检测
+          </button>
         </section>
       )}
 
@@ -923,7 +927,7 @@ export function PatrolCandidatesWorkbench() {
               </span>
             </div>
             {dashboard && dashboard.aboveNormal.length > 0 ? (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {dashboard.aboveNormal.map((card) => renderCard(card, "emerald"))}
               </div>
             ) : (
@@ -944,7 +948,7 @@ export function PatrolCandidatesWorkbench() {
               </span>
             </div>
             {dashboard && dashboard.oldPostReflow.length > 0 ? (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {dashboard.oldPostReflow.map((card) => renderCard(card, "amber"))}
               </div>
             ) : (
@@ -965,7 +969,7 @@ export function PatrolCandidatesWorkbench() {
               </span>
             </div>
             {dashboard && dashboard.worthWatching.length > 0 ? (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
                 {dashboard.worthWatching.map((card) => renderCard(card, "slate"))}
               </div>
             ) : (

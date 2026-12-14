@@ -466,18 +466,22 @@ export function DailySchedulesWorkbench() {
         </section>
       ) : null}
 
-      {/* Account schedule rows */}
-      <section className="space-y-3">
+      {/* Account schedule cards */}
+      <section className="space-y-4">
         {!board || board.rows.length === 0 ? (
-          <p className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-500">
-            当前暂无固定发帖名单账号。请先前往{" "}
-            <Link href="/accounts" className="font-medium text-slate-900 underline">
-              账号资料卡
-            </Link>{" "}
-            勾选「我的固定发帖名单」。
-          </p>
+          <div className="studio-card p-10 text-center">
+            <p className="text-sm font-medium text-[#231f1c]">当前暂无固定发帖名单账号</p>
+            <p className="mt-1 text-xs text-[#756a5f]">
+              请先前往{" "}
+              <Link href="/accounts" className="font-semibold text-[#c9432d] underline">
+                账号资料卡
+              </Link>{" "}
+              勾选「我的固定发帖名单」。
+            </p>
+          </div>
         ) : (
-          board.rows.map((row) => {
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {board.rows.map((row) => {
             const sched = row.schedule;
             const statusBadge = sched ? STATUS_BADGE[sched.status] : null;
             const pickedTaskId =
@@ -486,44 +490,47 @@ export function DailySchedulesWorkbench() {
             return (
               <article
                 key={row.accountId}
-                className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+                className="studio-card studio-card-hover flex flex-col justify-between space-y-3 p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px]">
-                        {row.platform === "xhs" ? "小红书" : "抖音"}
-                      </span>
-                      <span className="font-semibold text-slate-900">{row.nickname}</span>
-                      <span className="font-mono text-xs text-slate-500">
-                        号: {row.platformAccountCode}
-                      </span>
-                      {sched?.isTempAdded ? (
-                        <span className="rounded bg-purple-50 px-1.5 py-0.5 text-[11px] text-purple-700">
-                          当天临时加号
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#e8644c] to-[#c9432d] text-xs font-semibold text-white">
+                      {row.nickname.slice(0, 1)}
+                    </span>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[#231f1c]">{row.nickname}</span>
+                        <span className="rounded-full bg-[#f3eee7] px-2 py-0.5 text-[10.5px] text-[#5c5249]">
+                          {row.platform === "xhs" ? "小红书" : "抖音"}
                         </span>
-                      ) : null}
-                      {statusBadge ? (
-                        <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${statusBadge.cls}`}>
-                          {statusBadge.label}
-                        </span>
+                        {sched?.isTempAdded ? (
+                          <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[10.5px] text-purple-700">
+                            当天临时加号
+                          </span>
+                        ) : null}
+                        {statusBadge ? (
+                          <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-medium ${statusBadge.cls}`}>
+                            {statusBadge.label}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-[#f3eee7] px-2.5 py-0.5 text-[10.5px] text-[#6b6158]">
+                            待安排
+                          </span>
+                        )}
+                      </div>
+
+                      {sched ? (
+                        <p className="text-xs text-[#574d44]">
+                          今日排期：<strong className="text-[#231f1c]">{sched.taskTitle}</strong> ·{" "}
+                          {sched.sourceType === "carry_over"
+                            ? `沿用定稿（${sched.activeReleaseApprovedDateBj ?? "—"}）`
+                            : "今日新稿"}
+                          {sched.hasPrice ? " · 含报价" : ""}
+                        </p>
                       ) : (
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-                          待安排
-                        </span>
+                        <p className="text-xs text-[#8d8176]">尚未指定今日待发图文</p>
                       )}
                     </div>
-
-                    {sched ? (
-                      <p className="text-xs text-slate-700">
-                        当前排期：<strong>{sched.taskTitle}</strong> ·{" "}
-                        {sched.sourceType === "carry_over"
-                          ? `跨天沿用（原定稿日 ${sched.activeReleaseApprovedDateBj ?? "—"}）`
-                          : "今日新稿"}{" "}
-                        · <code className="font-mono">v{sched.version}</code>
-                        {sched.hasPrice ? " · 含报价" : ""}
-                      </p>
-                    ) : null}
                   </div>
 
                   {sched && sched.status !== "published" ? (
@@ -620,13 +627,13 @@ export function DailySchedulesWorkbench() {
                           sourceType: "new_today",
                         })
                       }
-                      className="rounded bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                      className="studio-btn-primary px-3.5 py-1.5 text-xs disabled:opacity-50"
                     >
-                      {sched ? "今天另选题（替换排期）" : "安排今日新稿"}
+                      {sched ? "切换今日排期" : "安排今日新稿"}
                     </button>
                     <Link
                       href="/tasks"
-                      className="rounded border border-slate-300 px-2.5 py-1.5 text-slate-700 hover:bg-slate-50"
+                      className="studio-btn-secondary px-3 py-1.5 text-xs"
                     >
                       去建新稿
                     </Link>
@@ -634,7 +641,8 @@ export function DailySchedulesWorkbench() {
                 ) : null}
               </article>
             );
-          })
+          })}
+          </div>
         )}
       </section>
 
