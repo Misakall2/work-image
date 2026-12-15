@@ -21,10 +21,13 @@ import {
   RetryPatrolAccountResponseSchema,
   SelectTasksFromCandidateResponseSchema,
   type TaskImageMode,
+  TaskListResponseSchema,
+  type TaskSummary,
 } from "@work-image/shared";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { pickEditorialCover } from "./StudioDemoVisuals";
+import { StudioDrawer, StudioPill, StudioSegmentTabs } from "./StudioPrimitives";
 
 function formatShortTime(iso: string | null): string {
   if (!iso) return "—";
@@ -69,6 +72,11 @@ export function PatrolCandidatesWorkbench() {
   const [dashboard, setDashboard] = useState<PatrolCandidatesDashboardResponse | null>(null);
   const [backupHealth, setBackupHealth] = useState<BackupHealthStatusResponse | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [recentTasks, setRecentTasks] = useState<TaskSummary[]>([]);
+  const [activeBucket, setActiveBucket] = useState<
+    "all" | "above_normal" | "old_post_reflow" | "worth_watching"
+  >("all");
+  const [patrolDrawerOpen, setPatrolDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -83,12 +91,16 @@ export function PatrolCandidatesWorkbench() {
         ratioThreshold: String(ratioThreshold),
         includeRead: includeRead ? "true" : "false",
       });
-      const [dashRes, accRes] = await Promise.all([
+      const [dashRes, accRes, tasksRes] = await Promise.all([
         fetch(`/api/patrol/candidates?${qs.toString()}`, {
           credentials: "same-origin",
           cache: "no-store",
         }),
         fetch(`/api/accounts?platform=${encodeURIComponent(platform)}&page=1&pageSize=100`, {
+          credentials: "same-origin",
+          cache: "no-store",
+        }),
+        fetch("/api/tasks?page=1&pageSize=6", {
           credentials: "same-origin",
           cache: "no-store",
         }),
@@ -107,6 +119,12 @@ export function PatrolCandidatesWorkbench() {
             (a, b) => Number(b.isMyPostingAccount) - Number(a.isMyPostingAccount),
           );
           setAccounts(sorted);
+        }
+      }
+      if (tasksRes.ok) {
+        const parsed = TaskListResponseSchema.safeParse(await tasksRes.json());
+        if (parsed.success) {
+          setRecentTasks(parsed.data.items);
         }
       }
     } finally {
@@ -589,263 +607,188 @@ export function PatrolCandidatesWorkbench() {
     );
   };
 
+  const allFeedCards: { card: PatrolCandidateCard; accent: "emerald" | "amber" | "slate" }[] = [
+    ...(dashboard?.aboveNormal ?? []).map((card) => ({ card, accent: "emerald" as const })),
+    ...(dashboard?.oldPostReflow ?? []).map((card) => ({ card, accent: "amber" as const })),
+    ...(dashboard?.worthWatching ?? []).map((card) => ({ card, accent: "slate" as const })),
+  ];
+
+  const visibleFeedCards =
+    activeBucket === "all"
+      ? allFeedCards
+      : allFeedCards.filter((item) => item.card.bucket === activeBucket);
+
+  const taskRouteForStatus = (status: string) => {
+    if (status === "pending_review") return { href: "/review", label: "待审核定稿", tone: "coral" as const };
+    if (status === "ready_to_publish") return { href: "/m", label: "待手机取稿", tone: "emerald" as const };
+    return { href: "/tasks", label: "正在创作", tone: "amber" as const };
+  };
+
   return (
-    <div className="space-y-6">
-      {/* 0. Compact Daily Backup Status Pill (only shown on anomaly) */}
-      {backupHealth?.needsAlertBanner && (
-        <section
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f1dab0] bg-[#fef8eb] px-4 py-2.5 text-xs text-[#8a5110]"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-            <span>
-              <strong>今日自动备份待补跑</strong>：
-              {backupHealth.alertMessage ??
-                `尚未检测到 ${backupHealth.todayDateBj} 的自动备份记录。`}
+    <div className="space-y-5">
+      {/* 1. Ultra-Clean Visual-First Studio Header */}
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e8e0d5] pb-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-tight text-[#231f1c]">
+              早安，今天发哪几篇装修笔记？
+            </h1>
+            <span className="rounded-full border border-[#e6ddd0] bg-white px-2.5 py-0.5 font-mono text-[11px] text-[#756a5f]">
+              {dashboard?.todayBeijingDate ?? "今日"}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadBackupHealth()}
-            className="rounded-lg border border-[#e7ca94] bg-white px-2.5 py-1 text-[11px] font-medium text-[#8a5110] hover:bg-[#fffaf0]"
-          >
-            重新检测
-          </button>
-        </section>
-      )}
-
-      {/* 1. Company Patrol Overview */}
-      <section className="studio-card p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-[#231f1c]">公司账号巡查与选题总览</h2>
-            <p className="mt-1 text-xs text-[#7d7267]">
-              当前登录：{session.user.username}（{session.device.deviceName}） · 北京日期：
-              {dashboard?.todayBeijingDate ?? "—"} · 仅浏览首页不会标记已读
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              disabled={busyKey !== null}
-              onClick={() => void handleStartPatrol("manual_boot")}
-              className="studio-btn-primary px-4 py-2 text-xs disabled:opacity-50"
-            >
-              {busyKey === "start-manual_boot" ? "启动中..." : "一键启动近 14 天巡查"}
-            </button>
-            <button
-              type="button"
-              disabled={busyKey !== null}
-              onClick={() => void handleStartPatrol("history_backfill")}
-              className="studio-btn-secondary px-4 py-2 text-xs disabled:opacity-50"
-            >
-              {busyKey === "start-history_backfill" ? "启动中..." : "发起历史补录"}
-            </button>
-          </div>
-        </div>
-
-        {feedback && (
-          <div
-            className={`mt-4 rounded-xl border px-4 py-3 text-xs ${
-              feedback.kind === "ok"
-                ? "border-[#cde6d7] bg-[#eef7f1] text-[#1d5e3c]"
-                : "border-[#f3c5c1] bg-[#fdf2f1] text-[#8c231c]"
-            }`}
-          >
-            {feedback.text}
-          </div>
-        )}
-
-        <div className="mt-5 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-          <div className="rounded-2xl border border-[#ece4d9] bg-[#faf7f2] p-4">
-            <p className="text-xs font-medium text-[#7d7267]">公司账号总数</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-[#231f1c]">
-              {overview?.totalAccounts ?? 0}
-            </p>
-            <p className="mt-1 text-[11px] text-[#85796e]">
-              已绑主页 {overview?.boundProfileCount ?? 0} 个
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-[#f2dec0] bg-[#fffaf0] p-4">
-            <p className="text-xs font-medium text-[#9a5b13]">待补主页链接</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-[#b86714]">
-              {overview?.pendingProfileCount ?? 0}
-            </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#6b6158]">
             <Link
               href="/accounts"
-              className="mt-1 inline-block text-[11px] font-medium text-[#c9432d] hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 ring-1 ring-[#e6ddd0] transition hover:ring-[#d5c8b7]"
             >
-              去集中补录 →
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              账号 <strong className="font-mono text-[#231f1c]">{overview?.totalAccounts ?? 0}</strong>
             </Link>
-          </div>
-
-          <div className="rounded-2xl border border-[#ece4d9] bg-[#faf7f2] p-4">
-            <p className="text-xs font-medium text-[#7d7267]">我的固定发帖名单</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-[#231f1c]">
-              {overview?.fixedPostingCount ?? 0}
-            </p>
             <Link
               href="/schedules"
-              className="mt-1 inline-block text-[11px] font-medium text-[#c9432d] hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 ring-1 ring-[#e6ddd0] transition hover:ring-[#d5c8b7]"
             >
-              查看今日排期 →
+              固定发帖{" "}
+              <strong className="font-mono text-[#231f1c]">{overview?.fixedPostingCount ?? 0}</strong>
             </Link>
-          </div>
-
-          <div className="rounded-2xl border border-[#f4cdc4] bg-[#fdf2ef] p-4">
-            <p className="text-xs font-medium text-[#b63c28]">当前活跃候选</p>
-            <p className="mt-2 font-mono text-2xl font-semibold text-[#c9432d]">
-              {dashboard?.counts.totalActiveCandidates ?? 0}
-            </p>
-            <p className="mt-1 text-[11px] text-[#9c4c3c]">
-              高于平时 {dashboard?.counts.aboveNormalCount ?? 0} · 回流{" "}
-              {dashboard?.counts.oldPostReflowCount ?? 0}
-            </p>
-          </div>
-        </div>
-
-        {/* Separate Recent Patrol & History Backfill Progress (PRD §3.3.1) */}
-        <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
-          <div className="rounded-2xl border border-[#ece4d9] bg-[#fffdfa] p-4 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-[#3d352e]">近期巡查（近 14 天）</span>
-              <span className="rounded-full bg-[#f3eee7] px-2 py-0.5 text-[11px] text-[#7d7267]">
-                {overview?.latestRecentRun
-                  ? formatShortTime(overview.latestRecentRun.startedAt)
-                  : "暂无记录"}
-              </span>
-            </div>
-            {overview?.latestRecentRun ? (
-              <p className="mt-2 text-[#574d44]">
-                有效覆盖{" "}
-                <strong className="font-mono text-[#231f1c]">
-                  {overview.latestRecentRun.coverage.validCount}/
-                  {overview.latestRecentRun.coverage.totalAccounts}
-                </strong>
-                （部分可读 {overview.latestRecentRun.coverage.partialCount} · 失败{" "}
-                {overview.latestRecentRun.coverage.failedCount} · 待补主页{" "}
-                {overview.latestRecentRun.coverage.pendingProfileCount}）
-              </p>
-            ) : (
-              <p className="mt-2 text-[#8b8075]">尚未执行过近期巡查，点击右上角即可启动。</p>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-[#ece4d9] bg-[#fffdfa] p-4 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-[#3d352e]">历史作品补录（&gt; 14 天）</span>
-              <span className="rounded-full bg-[#f3eee7] px-2 py-0.5 text-[11px] text-[#7d7267]">
-                {overview?.latestHistoryRun
-                  ? formatShortTime(overview.latestHistoryRun.startedAt)
-                  : "暂无记录"}
-              </span>
-            </div>
-            {overview?.latestHistoryRun ? (
-              <p className="mt-2 text-[#574d44]">
-                已完成{" "}
-                <strong className="font-mono text-[#231f1c]">
-                  {overview.latestHistoryRun.coverage.validCount}/
-                  {overview.latestHistoryRun.coverage.totalAccounts}
-                </strong>
-                （历史补录不阻断近期候选查看）
-              </p>
-            ) : (
-              <p className="mt-2 text-[#8b8075]">尚未发起过历史作品补录。</p>
-            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fdf2ef] px-2.5 py-1 text-[#b63c28] ring-1 ring-[#f3cfc6]">
+              活跃灵感{" "}
+              <strong className="font-mono">{dashboard?.counts.totalActiveCandidates ?? 0}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setPatrolDrawerOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition ${
+                backupHealth?.needsAlertBanner || (overview?.failedAccounts.length ?? 0) > 0
+                  ? "bg-[#fef6e7] text-[#9b5b10] ring-1 ring-[#f1dab0] hover:bg-[#fdeed0]"
+                  : "bg-white text-[#6b6158] ring-1 ring-[#e6ddd0] hover:bg-[#faf7f2]"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  backupHealth?.needsAlertBanner || (overview?.failedAccounts.length ?? 0) > 0
+                    ? "bg-amber-500"
+                    : "bg-emerald-500"
+                }`}
+              />
+              巡查与备份详情
+            </button>
           </div>
         </div>
 
-        {/* Failed / Partial accounts single-account retry strip */}
-        {overview && overview.failedAccounts.length > 0 && (
-          <div className="mt-4 rounded-md border border-rose-200 bg-rose-50/70 p-3">
-            <p className="text-xs font-medium text-rose-900">
-              本轮巡查异常账号（{overview.failedAccounts.length} 个，可单独重试）：
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {overview.failedAccounts.map((item) => (
-                <div
-                  key={`${item.patrolRunId}-${item.accountId}`}
-                  className="flex items-center gap-2 rounded border border-rose-200 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  <span className="font-medium text-slate-900">{item.accountNickname}</span>
-                  <span className="font-mono text-slate-500">{item.accountPlatformCode}</span>
-                  <span className="text-rose-700">
-                    {item.status === "failed"
-                      ? item.errorCode || "失败"
-                      : `缺项: ${item.missingFields.join(",") || "partial"}`}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busyKey === `retry-${item.accountId}`}
-                    onClick={() =>
-                      void handleRetryAccount(
-                        item.patrolRunId,
-                        item.accountId,
-                        item.accountNickname,
-                      )
-                    }
-                    className="rounded bg-rose-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-rose-800 disabled:opacity-50"
-                  >
-                    单号重试
-                  </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={busyKey !== null}
+            onClick={() => void handleStartPatrol("manual_boot")}
+            className="studio-btn-secondary px-3.5 py-2 text-xs disabled:opacity-50"
+          >
+            {busyKey === "start-manual_boot" ? "巡查中..." : "刷新巡查"}
+          </button>
+          <Link href="/tasks" className="studio-btn-primary px-4 py-2 text-xs">
+            + 新建图文笔记
+          </Link>
+        </div>
+      </header>
+
+      {feedback && (
+        <div
+          className={`rounded-2xl border px-4 py-2.5 text-xs ${
+            feedback.kind === "ok"
+              ? "border-[#cde6d7] bg-[#eef7f1] text-[#1d5e3c]"
+              : "border-[#f3c5c1] bg-[#fdf2f1] text-[#8c231c]"
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {/* 2. Live Workspace Quick-Resume Strip (Real Active Tasks with Editorial Thumbnails) */}
+      {recentTasks.length > 0 ? (
+        <section className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+          {recentTasks.slice(0, 3).map((task, idx) => {
+            const route = taskRouteForStatus(task.workStatus);
+            const cover = pickEditorialCover(
+              `${task.draftTitle ?? ""} ${task.topicAngle ?? ""} ${task.account.nickname}`,
+              idx,
+            );
+            return (
+              <Link
+                key={task.id}
+                href={route.href}
+                className="studio-card studio-card-hover group flex items-center gap-3.5 p-3"
+              >
+                <img
+                  src={cover.src}
+                  alt={task.draftTitle || task.account.nickname}
+                  className="h-16 w-12 shrink-0 rounded-xl object-cover shadow-xs transition-transform duration-300 group-hover:scale-105"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <StudioPill tone={route.tone}>{route.label}</StudioPill>
+                    <span className="truncate text-[11px] text-[#8d8176]">
+                      {task.account.nickname}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 truncate text-xs font-semibold text-[#231f1c] group-hover:text-[#c9432d]">
+                    {task.draftTitle || task.topicAngle || "未命名图文草稿"}
+                  </p>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
+                <span className="pr-1 text-sm text-[#b0a497] transition-transform group-hover:translate-x-0.5 group-hover:text-[#c9432d]">
+                  →
+                </span>
+              </Link>
+            );
+          })}
+        </section>
+      ) : null}
 
-      {/* 2. Filter Bar */}
-      <section className="studio-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="flex items-center gap-2 text-[#574d44]">
-            <span className="font-medium">平台</span>
-            <select
-              value={platform}
-              onChange={(e) => setPlatform(e.target.value as Platform)}
-              className="border px-3 py-1.5 text-xs text-[#231f1c]"
-            >
-              <option value="xhs">小红书</option>
-              <option value="douyin">抖音</option>
-            </select>
-          </label>
+      {/* 3. Unified Editorial Inspiration Gallery Toolbar */}
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <StudioSegmentTabs
+          items={[
+            { id: "all", label: "全部精选灵感", count: allFeedCards.length },
+            { id: "above_normal", label: "高于平时", count: dashboard?.aboveNormal.length ?? 0 },
+            { id: "old_post_reflow", label: "旧帖回流", count: dashboard?.oldPostReflow.length ?? 0 },
+            { id: "worth_watching", label: "值得看看", count: dashboard?.worthWatching.length ?? 0 },
+          ]}
+          active={activeBucket}
+          onChange={setActiveBucket}
+        />
 
-          <label className="flex items-center gap-2 text-[#574d44]">
-            <span className="font-medium">高于平时门槛</span>
-            <select
-              value={String(ratioThreshold)}
-              onChange={(e) => setRatioThreshold(Number(e.target.value))}
-              className="border px-3 py-1.5 text-xs text-[#231f1c]"
-            >
-              <option value="1.5">1.5 倍中位数（默认）</option>
-              <option value="2">2.0 倍中位数（候选较多时）</option>
-            </select>
-          </label>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <select
+            value={platform}
+            onChange={(e) => setPlatform(e.target.value as Platform)}
+            className="border bg-white px-2.5 py-1.5 text-xs text-[#231f1c]"
+          >
+            <option value="xhs">小红书</option>
+            <option value="douyin">抖音</option>
+          </select>
 
-          <label className="flex cursor-pointer items-center gap-2 text-[#574d44]">
+          <select
+            value={String(ratioThreshold)}
+            onChange={(e) => setRatioThreshold(Number(e.target.value))}
+            className="border bg-white px-2.5 py-1.5 text-xs text-[#231f1c]"
+          >
+            <option value="1.5">1.5× 热度门槛</option>
+            <option value="2">2.0× 热度门槛</option>
+          </select>
+
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#dfd5c8] bg-white px-2.5 py-1.5 text-xs text-[#574d44]">
             <input
               type="checkbox"
               checked={includeRead}
               onChange={(e) => setIncludeRead(e.target.checked)}
               className="h-3.5 w-3.5 rounded accent-[#e0533c]"
             />
-            <span>显示已看过的近期候选</span>
+            <span>含已看</span>
           </label>
         </div>
-
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void loadDashboard()}
-          className="studio-btn-secondary px-3.5 py-1.5 text-xs disabled:opacity-50"
-        >
-          {loading ? "刷新中..." : "刷新候选"}
-        </button>
       </section>
 
-      {/* 3. Guided Studio Onboarding Empty State or 3 Candidate Buckets */}
+      {/* 4. Visual-First 3-Column Editorial Gallery Above the Fold */}
       {dashboard && dashboard.counts.totalActiveCandidates === 0 ? (
         <section className="studio-card p-8">
           <div className="mx-auto max-w-2xl text-center">
@@ -914,72 +857,139 @@ export function PatrolCandidatesWorkbench() {
             </Link>
           </div>
         </section>
-      ) : (
-        <div className="space-y-6">
-          {/* Above Normal */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
-                高于平时（{dashboard?.aboveNormal.length ?? 0}）
-              </h3>
-              <span className="text-xs text-slate-500">
-                同账号同日龄 ≥ 5 篇对比，且点赞 ≥ {ratioThreshold}x 或评论 ≥ {ratioThreshold}x 且 +3
-              </span>
-            </div>
-            {dashboard && dashboard.aboveNormal.length > 0 ? (
-              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                {dashboard.aboveNormal.map((card) => renderCard(card, "emerald"))}
-              </div>
-            ) : (
-              <p className="rounded border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
-                当前倍数（{ratioThreshold}x）下暂无「高于平时」候选。
-              </p>
-            )}
-          </section>
-
-          {/* Old Post Reflow */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
-                旧帖回流（{dashboard?.oldPostReflow.length ?? 0}）
-              </h3>
-              <span className="text-xs text-slate-500">
-                相对人工已读快照（未读则首次收录）新增 ≥ 20 赞 / ≥ 3 评 / ≥ 1 条明确询价
-              </span>
-            </div>
-            {dashboard && dashboard.oldPostReflow.length > 0 ? (
-              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                {dashboard.oldPostReflow.map((card) => renderCard(card, "amber"))}
-              </div>
-            ) : (
-              <p className="rounded border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
-                暂无触发回流门槛的旧帖（首次收录及无新增互动的旧帖保留在参考作品库）。
-              </p>
-            )}
-          </section>
-
-          {/* Worth Watching */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
-                值得看看（{dashboard?.worthWatching.length ?? 0}）
-              </h3>
-              <span className="text-xs text-slate-500">
-                同日龄样本不足 5 篇、中位数为 0 或暂未达倍数门槛的近期作品
-              </span>
-            </div>
-            {dashboard && dashboard.worthWatching.length > 0 ? (
-              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                {dashboard.worthWatching.map((card) => renderCard(card, "slate"))}
-              </div>
-            ) : (
-              <p className="rounded border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
-                暂无「值得看看」近期作品。
-              </p>
-            )}
-          </section>
+      ) : visibleFeedCards.length === 0 ? (
+        <div className="studio-card p-10 text-center text-xs text-[#7d7267]">
+          当前分桶下暂无候选作品，切换至「全部精选灵感」或调低热度门槛即可查看全部内容。
         </div>
+      ) : (
+        <section className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {visibleFeedCards.map(({ card, accent }) => renderCard(card, accent))}
+        </section>
       )}
+
+      {/* Slide-Over Patrol Coverage & Backup Health Drawer */}
+      <StudioDrawer
+        open={patrolDrawerOpen}
+        onClose={() => setPatrolDrawerOpen(false)}
+        title="账号巡查进度与数据备份状态"
+        subtitle={`当前运营者：${session.user.username}（${session.device.deviceName}） · 北京日期 ${dashboard?.todayBeijingDate ?? "—"}`}
+        size="lg"
+      >
+        <div className="space-y-5 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-[#ece4d9] bg-white p-4">
+              <p className="text-[#7d7267]">公司账号总数</p>
+              <p className="mt-1 font-mono text-2xl font-semibold text-[#231f1c]">
+                {overview?.totalAccounts ?? 0}
+              </p>
+              <p className="mt-1 text-[11px] text-[#8d8176]">
+                已绑主页 {overview?.boundProfileCount ?? 0} · 待补 {overview?.pendingProfileCount ?? 0}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#ece4d9] bg-white p-4">
+              <p className="text-[#7d7267]">数据自动备份</p>
+              <p
+                className={`mt-1 text-base font-semibold ${
+                  backupHealth?.needsAlertBanner ? "text-[#b86714]" : "text-emerald-700"
+                }`}
+              >
+                {backupHealth?.needsAlertBanner ? "今日待补跑" : "今日已校验通过"}
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadBackupHealth()}
+                className="mt-1 text-[11px] font-medium text-[#c9432d] hover:underline"
+              >
+                重新检查状态 →
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-[#ece4d9] bg-white p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#231f1c]">近期巡查（近 14 天）</span>
+              <span className="font-mono text-[11px] text-[#8d8176]">
+                {overview?.latestRecentRun
+                  ? formatShortTime(overview.latestRecentRun.startedAt)
+                  : "暂无记录"}
+              </span>
+            </div>
+            {overview?.latestRecentRun ? (
+              <p className="text-[#574d44]">
+                有效覆盖{" "}
+                <strong className="font-mono text-[#231f1c]">
+                  {overview.latestRecentRun.coverage.validCount}/
+                  {overview.latestRecentRun.coverage.totalAccounts}
+                </strong>
+                （部分可读 {overview.latestRecentRun.coverage.partialCount} · 失败{" "}
+                {overview.latestRecentRun.coverage.failedCount} · 待补主页{" "}
+                {overview.latestRecentRun.coverage.pendingProfileCount}）
+              </p>
+            ) : (
+              <p className="text-[#8d8176]">尚未执行过近期巡查。</p>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                disabled={busyKey !== null}
+                onClick={() => void handleStartPatrol("manual_boot")}
+                className="studio-btn-primary px-4 py-2 text-xs disabled:opacity-50"
+              >
+                {busyKey === "start-manual_boot" ? "启动中..." : "一键启动近 14 天巡查"}
+              </button>
+              <button
+                type="button"
+                disabled={busyKey !== null}
+                onClick={() => void handleStartPatrol("history_backfill")}
+                className="studio-btn-secondary px-4 py-2 text-xs disabled:opacity-50"
+              >
+                {busyKey === "start-history_backfill" ? "启动中..." : "发起历史作品补录"}
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void loadDashboard()}
+                className="studio-btn-secondary px-3.5 py-2 text-xs disabled:opacity-50"
+              >
+                {loading ? "刷新中..." : "刷新候选"}
+              </button>
+            </div>
+          </div>
+
+          {overview && overview.failedAccounts.length > 0 ? (
+            <div className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50/70 p-4">
+              <p className="font-semibold text-rose-900">
+                本轮巡查异常账号（{overview.failedAccounts.length}）
+              </p>
+              {overview.failedAccounts.map((item) => (
+                <div
+                  key={`${item.patrolRunId}-${item.accountId}`}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2"
+                >
+                  <span className="font-medium text-[#231f1c]">
+                    {item.accountNickname}（{item.accountPlatformCode}）
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busyKey === `retry-${item.accountId}`}
+                    onClick={() =>
+                      void handleRetryAccount(
+                        item.patrolRunId,
+                        item.accountId,
+                        item.accountNickname,
+                      )
+                    }
+                    className="rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-800"
+                  >
+                    单号重试
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </StudioDrawer>
 
       {/* 4. Candidate Detail & Multi-Account Selection Drawer */}
       {detailModal && (

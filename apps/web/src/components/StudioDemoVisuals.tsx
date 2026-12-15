@@ -12,7 +12,7 @@ export const EDITORIAL_COVER_PRESETS: EditorialCoverPreset[] = [
     id: "living-cream",
     src: "/demo/living-cream.webp",
     label: "奶油风客厅",
-    keywords: ["客厅", "奶油", "沙发", "软装", "配色", "采光"],
+    keywords: ["客厅", "奶油", "沙发", "软装", "采光"],
   },
   {
     id: "kitchen-wood",
