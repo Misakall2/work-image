@@ -16,6 +16,8 @@ import {
 } from "@work-image/shared";
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { pickEditorialCover } from "./StudioDemoVisuals";
+import { StudioDrawer, StudioPill, StudioSegmentTabs } from "./StudioPrimitives";
 
 interface CreatePostFormState {
   accountId: string;
@@ -40,14 +42,13 @@ const EMPTY_CREATE_FORM: CreatePostFormState = {
   publishedAtLocal: "",
 };
 
-function formatBodyStatusLabel(status: BodyFetchStatus): { text: string; tone: string } {
-  if (status === "missing") {
-    return { text: "缺正文（待补录）", tone: "bg-amber-50 text-amber-800 border-amber-200" };
-  }
-  if (status === "manual_filled") {
-    return { text: "已人工补录", tone: "bg-emerald-50 text-emerald-800 border-emerald-200" };
-  }
-  return { text: "已抓取正文", tone: "bg-sky-50 text-sky-800 border-sky-200" };
+function formatBodyStatus(status: BodyFetchStatus): {
+  text: string;
+  tone: "amber" | "emerald" | "stone";
+} {
+  if (status === "missing") return { text: "缺正文待补录", tone: "amber" };
+  if (status === "manual_filled") return { text: "已人工补录", tone: "emerald" };
+  return { text: "已收录正文", tone: "stone" };
 }
 
 function formatRevisionSourceLabel(source: "patrol_fetch" | "manual_fill" | "manual_edit"): string {
@@ -59,7 +60,6 @@ function formatRevisionSourceLabel(source: "patrol_fetch" | "manual_fill" | "man
 function toBeijingIsoDatetime(localValue: string): string | null {
   const trimmed = localValue.trim();
   if (!trimmed) return null;
-  // datetime-local gives YYYY-MM-DDTHH:mm or YYYY-MM-DDTHH:mm:ss; interpret as Asia/Shanghai (+08:00)
   const withSeconds = trimmed.length === 16 ? `${trimmed}:00` : trimmed;
   return `${withSeconds}+08:00`;
 }
@@ -75,10 +75,12 @@ export function ReferencePostsWorkbench() {
   const [listLoading, setListLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [platformFilter, setPlatformFilter] = useState<"" | Platform>("");
+  const [platformFilter, setPlatformFilter] = useState<"all" | Platform>("all");
   const [accountFilter, setAccountFilter] = useState("");
   const [bodyStatusFilter, setBodyStatusFilter] = useState<"" | BodyFetchStatus>("");
 
+  const [createDrawerOpen, setCreateDrawerOpen] = useState(false);
+  const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<ReferencePostDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
@@ -108,7 +110,7 @@ export function ReferencePostsWorkbench() {
     setListLoading(true);
     try {
       const params = new URLSearchParams({ page: "1", pageSize: "50" });
-      if (platformFilter) params.set("platform", platformFilter);
+      if (platformFilter !== "all") params.set("platform", platformFilter);
       if (accountFilter) params.set("accountId", accountFilter);
       if (bodyStatusFilter) params.set("bodyFetchStatus", bodyStatusFilter);
       if (searchQuery.trim()) params.set("q", searchQuery.trim());
@@ -128,7 +130,8 @@ export function ReferencePostsWorkbench() {
     }
   }, [platformFilter, accountFilter, bodyStatusFilter, searchQuery]);
 
-  const loadPostDetail = useCallback(async (postId: string) => {
+  const openPostDetail = useCallback(async (postId: string) => {
+    setDetailDrawerOpen(true);
     setDetailLoading(true);
     setFeedback(null);
     try {
@@ -183,13 +186,13 @@ export function ReferencePostsWorkbench() {
     }
   }, [session, loadAccounts, loadPosts]);
 
-  function startCreateMode() {
-    setSelectedDetail(null);
+  function openCreateDrawer() {
     setFeedback(null);
     setCreateForm((prev) => ({
       ...EMPTY_CREATE_FORM,
       accountId: prev.accountId || accounts[0]?.id || "",
     }));
+    setCreateDrawerOpen(true);
   }
 
   async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
@@ -227,8 +230,10 @@ export function ReferencePostsWorkbench() {
       }
 
       const created = ReferencePostDetailResponseSchema.parse(body).post;
+      setCreateDrawerOpen(false);
       setSelectedDetail(created);
       setRevisionForm({ title: created.title, body: created.body ?? "" });
+      setDetailDrawerOpen(true);
       setCreateForm({
         ...EMPTY_CREATE_FORM,
         accountId: createForm.accountId,
@@ -237,8 +242,8 @@ export function ReferencePostsWorkbench() {
         kind: "ok",
         text:
           created.revisionCount > 0
-            ? `已收录参考作品并生成不可变版本 v1（状态：已人工补录）`
-            : `已收录参考作品（当前缺正文，可在右侧随时补录并生成 v1）`,
+            ? "已收录参考作品并保存不可变版本 v1"
+            : "已收录参考作品，当前缺正文，可随时在详情抽屉补录",
       });
       await loadPosts();
     } catch {
@@ -286,7 +291,7 @@ export function ReferencePostsWorkbench() {
       });
       setFeedback({
         kind: "ok",
-        text: `已追加不可变版本 v${parsed.revision.revisionNo}（SHA-256: ${parsed.revision.contentHash.slice(0, 12)}...），历史版本已完整保留`,
+        text: `已保存不可变新版本 v${parsed.revision.revisionNo}，历史版本已完整归档`,
       });
       await loadPosts();
     } catch {
@@ -297,296 +302,513 @@ export function ReferencePostsWorkbench() {
   }
 
   if (authLoading) {
-    return <p className="text-sm text-slate-500">正在校验登录会话...</p>;
+    return (
+      <div className="studio-card p-8 text-sm text-[#7d7267]">正在加载参考作品画廊...</div>
+    );
   }
 
   if (!session) {
     return (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
-        <p className="font-medium">请先登录私人工作台后再收录和管理参考作品。</p>
-        <Link
-          href="/login"
-          className="mt-4 inline-block rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
-        >
-          前往登录页
+      <div className="studio-card p-8 text-center">
+        <p className="text-sm font-medium text-[#231f1c]">请先登录工作台后浏览和管理参考作品库</p>
+        <Link href="/login" className="studio-btn-primary mt-4 inline-block px-5 py-2 text-xs">
+          前往登录
         </Link>
       </div>
     );
   }
 
+  const missingCount = posts.filter((p) => p.bodyFetchStatus === "missing").length;
+
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
-      <section className="space-y-4 lg:col-span-6">
-        <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-slate-200 bg-white p-4">
+    <div className="space-y-6">
+      {/* Top Toolbar */}
+      <div className="studio-card flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <StudioSegmentTabs
+            items={[
+              { id: "all", label: "全部灵感", count: total },
+              { id: "xhs", label: "小红书" },
+              { id: "douyin", label: "抖音" },
+            ]}
+            active={platformFilter}
+            onChange={(val) => setPlatformFilter(val)}
+          />
+
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="按标题 / 正文 / 作品ID / 账号筛选"
-            className="min-w-44 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            placeholder="搜索标题、装修风格或账号..."
+            className="w-56 border px-3.5 py-2 text-xs"
           />
-          <select
-            value={platformFilter}
-            onChange={(e) => setPlatformFilter(e.target.value as "" | Platform)}
-            className="rounded-md border border-slate-300 px-2 py-1.5 text-xs"
-          >
-            <option value="">全部平台</option>
-            <option value="xhs">小红书</option>
-            <option value="douyin">抖音</option>
-          </select>
+
           <select
             value={accountFilter}
             onChange={(e) => setAccountFilter(e.target.value)}
-            className="max-w-44 rounded-md border border-slate-300 px-2 py-1.5 text-xs"
+            className="max-w-44 border px-3 py-2 text-xs"
           >
             <option value="">全部来源账号</option>
             {accounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
-                {acc.nickname} ({acc.platformAccountCode})
+                {acc.nickname}
               </option>
             ))}
           </select>
+
           <select
             value={bodyStatusFilter}
             onChange={(e) => setBodyStatusFilter(e.target.value as "" | BodyFetchStatus)}
-            className="rounded-md border border-slate-300 px-2 py-1.5 text-xs"
+            className="border px-3 py-2 text-xs"
           >
             <option value="">全部正文状态</option>
-            <option value="missing">缺正文待补录</option>
+            <option value="missing">缺正文待补录 ({missingCount})</option>
             <option value="manual_filled">已人工补录</option>
             <option value="ok">已抓取正文</option>
           </select>
-          <button
-            type="button"
-            onClick={startCreateMode}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-          >
-            + 人工收录
-          </button>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white">
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 text-xs text-slate-500">
-            <span>参考作品库（共 {total} 篇）</span>
-            <span>运营者：{session.user.username}</span>
-          </div>
+        <button
+          type="button"
+          onClick={openCreateDrawer}
+          className="studio-btn-primary px-4 py-2 text-xs"
+        >
+          + 收录爆款参考
+        </button>
+      </div>
 
-          {listLoading ? (
-            <p className="p-6 text-sm text-slate-500">加载中...</p>
-          ) : posts.length === 0 ? (
-            <div className="space-y-2 p-6 text-sm text-slate-500">
-              <p>暂无已收录的参考作品。</p>
-              {accounts.length === 0 ? (
-                <p className="text-xs">
-                  提示：请先前往{" "}
-                  <Link href="/accounts" className="text-slate-900 underline">
-                    账号资料卡
-                  </Link>{" "}
-                  创建至少一个来源账号，再回来收录参考作品。
-                </p>
-              ) : (
-                <p className="text-xs">请在右侧选择来源账号并提交首篇参考作品。</p>
-              )}
+      {/* 3:4 Editorial Xiaohongshu Masonry Grid */}
+      {listLoading ? (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {[1, 2, 3, 4].map((idx) => (
+            <div key={idx} className="studio-card overflow-hidden">
+              <div className="aspect-[3/4] animate-pulse bg-[#ede6dc]" />
+              <div className="space-y-2 p-4">
+                <div className="h-4 w-4/5 animate-pulse rounded bg-[#ede6dc]" />
+                <div className="h-3 w-1/2 animate-pulse rounded bg-[#f3ede5]" />
+              </div>
             </div>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {posts.map((post) => {
-                const statusBadge = formatBodyStatusLabel(post.bodyFetchStatus);
-                const isSelected = selectedDetail?.id === post.id;
-                return (
-                  <li
-                    key={post.id}
-                    className={`px-4 py-3.5 ${isSelected ? "bg-slate-50" : "hover:bg-slate-50/60"}`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
-                            {post.platform === "xhs" ? "小红书" : "抖音"}
-                          </span>
-                          <span
-                            className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${statusBadge.tone}`}
-                          >
-                            {statusBadge.text}
-                          </span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">
-                            v{post.revisionCount}
-                          </span>
-                          {post.publishedDateBj ? (
-                            <span className="text-[11px] text-slate-500">
-                              发布日(北京): {post.publishedDateBj}
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="font-medium text-slate-900">{post.title}</p>
-                        <p className="text-xs text-slate-600">
-                          来源：{post.account.nickname}
-                          <span className="ml-1.5 font-mono text-[11px] text-slate-500">
-                            (号: {post.account.platformAccountCode})
-                          </span>
-                        </p>
-                        {post.body ? (
-                          <p className="line-clamp-2 text-xs text-slate-500">{post.body}</p>
-                        ) : (
-                          <p className="text-xs italic text-amber-700">
-                            当前缺少正文，点击右侧「查看 / 修订」补录原文。
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void loadPostDetail(post.id)}
-                        className="shrink-0 rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-white"
-                      >
-                        查看 / 修订
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          ))}
         </div>
-      </section>
+      ) : posts.length === 0 ? (
+        <div className="studio-card flex flex-col items-center justify-center px-6 py-16 text-center">
+          <div className="grid grid-cols-3 gap-2 opacity-80">
+            <img
+              src="/demo/living-cream.webp"
+              alt="奶油风样板"
+              className="h-20 w-16 rounded-xl object-cover shadow-xs"
+            />
+            <img
+              src="/demo/kitchen-wood.webp"
+              alt="原木风样板"
+              className="-mt-2 h-24 w-18 rounded-xl object-cover shadow-sm"
+            />
+            <img
+              src="/demo/bath-minimal.webp"
+              alt="极简卫浴样板"
+              className="h-20 w-16 rounded-xl object-cover shadow-xs"
+            />
+          </div>
+          <h3 className="mt-5 text-base font-semibold text-[#231f1c]">还没有收录参考爆款</h3>
+          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#756a5f]">
+            把同行的优质装修笔记或本公司历史爆款收纳到这里，创作图文时可直接对照结构、角度与必留信息，所有版本自动不可变归档。
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            {accounts.length === 0 ? (
+              <Link href="/accounts" className="studio-btn-primary px-5 py-2.5 text-xs">
+                先录入首个账号
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={openCreateDrawer}
+                className="studio-btn-primary px-5 py-2.5 text-xs"
+              >
+                + 收录第一篇爆款参考
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {posts.map((post, index) => {
+            const cover = pickEditorialCover(`${post.title} ${post.account.nickname}`, index);
+            const status = formatBodyStatus(post.bodyFetchStatus);
+            const authorInitials = post.account.nickname.slice(0, 1);
 
-      <section className="rounded-lg border border-slate-200 bg-white p-5 lg:col-span-6">
-        {detailLoading ? (
-          <p className="text-sm text-slate-500">正在加载作品详情与不可变修订历史...</p>
-        ) : selectedDetail ? (
-          <div className="space-y-5">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            return (
+              <article
+                key={post.id}
+                onClick={() => void openPostDetail(post.id)}
+                className="studio-card studio-card-hover group flex cursor-pointer flex-col overflow-hidden"
+              >
+                {/* 3:4 Cover Visual */}
+                <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#efe8de]">
+                  <img
+                    src={cover.src}
+                    alt={post.title}
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                  />
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/40 to-transparent" />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 to-transparent" />
+
+                  <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-white/92 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#231f1c] shadow-xs backdrop-blur-xs">
+                      {post.platform === "xhs" ? "小红书" : "抖音"}
+                    </span>
+                    <span className="rounded-full bg-black/45 px-2 py-0.5 font-mono text-[10px] font-medium text-white backdrop-blur-xs">
+                      v{post.revisionCount}
+                    </span>
+                  </div>
+
+                  <div className="absolute right-3 bottom-3 left-3 flex items-center justify-between text-[11px] text-white/95">
+                    <span className="rounded-full bg-black/40 px-2 py-0.5 backdrop-blur-xs">
+                      {cover.label}
+                    </span>
+                    {post.publishedDateBj ? (
+                      <span className="font-mono text-[10.5px] opacity-90">
+                        {post.publishedDateBj}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Editorial Card Content */}
+                <div className="flex flex-1 flex-col p-4">
+                  <h3 className="line-clamp-2 text-[14px] leading-snug font-semibold text-[#231f1c] group-hover:text-[#c9432d]">
+                    {post.title}
+                  </h3>
+
+                  {post.body ? (
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#756a5f]">
+                      {post.body}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-xs italic text-[#a96718]">
+                      点击卡片补充原文正文，自动生成 v1 归档
+                    </p>
+                  )}
+
+                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#f0e9e0] pt-3 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#f5e7e1] text-[11px] font-semibold text-[#c44530]">
+                        {authorInitials}
+                      </span>
+                      <span className="truncate text-xs font-medium text-[#574d44]">
+                        {post.account.nickname}
+                      </span>
+                    </div>
+                    <StudioPill tone={status.tone}>{status.text}</StudioPill>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Create Reference Post Drawer */}
+      <StudioDrawer
+        open={createDrawerOpen}
+        onClose={() => setCreateDrawerOpen(false)}
+        title="收录爆款参考作品"
+        subtitle="按来源账号严格隔离归档；贴入完整正文即自动生成不可变 v1，也可先留空占位稍后补录。"
+        size="lg"
+      >
+        {accounts.length === 0 ? (
+          <div className="rounded-2xl border border-[#f1dab0] bg-[#fef6e7] p-5 text-xs text-[#8a5110]">
+            尚未建立任何来源账号，请先前往{" "}
+            <Link href="/accounts" className="font-semibold underline">
+              账号资料卡
+            </Link>{" "}
+            创建账号后再收录。
+          </div>
+        ) : (
+          <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-[#4f463e]">来源账号 *</label>
+              <select
+                required
+                value={createForm.accountId}
+                onChange={(e) => setCreateForm({ ...createForm, accountId: e.target.value })}
+                className="mt-1.5 w-full border px-3 py-2 text-sm"
+              >
+                <option value="">请选择来源账号</option>
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    [{acc.platform === "xhs" ? "小红书" : "抖音"}] {acc.nickname} (
+                    {acc.platformAccountCode})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#4f463e]">作品标题 *</label>
+              <input
+                type="text"
+                required
+                value={createForm.title}
+                onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
+                placeholder="例如：108平奶油风客厅实拍！无主灯这样装显大一倍"
+                className="mt-1.5 w-full border px-3.5 py-2 text-sm"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">{selectedDetail.title}</h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  来源账号：{selectedDetail.account.nickname}（号：
-                  <span className="font-mono">{selectedDetail.account.platformAccountCode}</span>） ·
-                  作品 ID：<span className="font-mono">{selectedDetail.platformPostId}</span>
-                </p>
-                {selectedDetail.url ? (
-                  <p className="mt-1 truncate text-xs text-slate-500">
-                    原链接：
+                <label className="block text-xs font-medium text-[#4f463e]">
+                  平台作品 ID（可选）
+                </label>
+                <input
+                  type="text"
+                  value={createForm.platformPostId}
+                  onChange={(e) => setCreateForm({ ...createForm, platformPostId: e.target.value })}
+                  placeholder="留空自动生成"
+                  className="mt-1.5 w-full border px-3 py-2 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#4f463e]">
+                  原发布时间（北京时间，可选）
+                </label>
+                <input
+                  type="datetime-local"
+                  value={createForm.publishedAtLocal}
+                  onChange={(e) =>
+                    setCreateForm({ ...createForm, publishedAtLocal: e.target.value })
+                  }
+                  className="mt-1.5 w-full border px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#4f463e]">原作品链接（可选）</label>
+              <input
+                type="url"
+                value={createForm.url}
+                onChange={(e) => setCreateForm({ ...createForm, url: e.target.value })}
+                placeholder="https://www.xiaohongshu.com/explore/..."
+                className="mt-1.5 w-full border px-3.5 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#4f463e]">
+                参考正文（可选；填写即生成 v1 不可变存档）
+              </label>
+              <textarea
+                rows={7}
+                value={createForm.body}
+                onChange={(e) => setCreateForm({ ...createForm, body: e.target.value })}
+                placeholder="粘贴或整理完整参考文原文..."
+                className="mt-1.5 w-full border px-3.5 py-2.5 text-sm leading-relaxed"
+              />
+            </div>
+
+            {feedback ? (
+              <p
+                className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                  feedback.kind === "ok"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-rose-200 bg-rose-50 text-rose-800"
+                }`}
+              >
+                {feedback.text}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setCreateDrawerOpen(false)}
+                className="studio-btn-secondary px-4 py-2 text-xs"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="studio-btn-primary px-5 py-2 text-xs disabled:opacity-50"
+              >
+                {saving ? "收录中..." : "确认收录到参考库"}
+              </button>
+            </div>
+          </form>
+        )}
+      </StudioDrawer>
+
+      {/* Post Detail & Immutable Revision Drawer */}
+      <StudioDrawer
+        open={detailDrawerOpen}
+        onClose={() => setDetailDrawerOpen(false)}
+        title={selectedDetail?.title ?? "参考作品详情"}
+        subtitle={
+          selectedDetail
+            ? `${selectedDetail.account.nickname} · ${selectedDetail.platform === "xhs" ? "小红书" : "抖音"} · 当前共 ${selectedDetail.revisionCount} 版归档`
+            : "加载详情与修订版本历史"
+        }
+        size="xl"
+      >
+        {detailLoading || !selectedDetail ? (
+          <p className="py-8 text-center text-sm text-[#7d7267]">正在加载作品详情与修订历史...</p>
+        ) : (
+          <div className="space-y-6">
+            {/* Visual Hero Banner inside Drawer */}
+            <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[#e8dfd3] bg-white p-4 sm:grid-cols-12">
+              <div className="sm:col-span-4">
+                <img
+                  src={
+                    pickEditorialCover(
+                      `${selectedDetail.title} ${selectedDetail.account.nickname}`,
+                    ).src
+                  }
+                  alt={selectedDetail.title}
+                  className="aspect-[3/4] w-full rounded-xl object-cover"
+                />
+              </div>
+              <div className="flex flex-col justify-between space-y-3 sm:col-span-8">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StudioPill tone="coral">
+                      {selectedDetail.platform === "xhs" ? "小红书参考" : "抖音参考"}
+                    </StudioPill>
+                    <StudioPill tone={formatBodyStatus(selectedDetail.bodyFetchStatus).tone}>
+                      {formatBodyStatus(selectedDetail.bodyFetchStatus).text}
+                    </StudioPill>
+                  </div>
+                  <h3 className="text-base font-semibold text-[#231f1c]">{selectedDetail.title}</h3>
+                  <p className="text-xs text-[#6b6158]">
+                    来源账号：{selectedDetail.account.nickname}（
+                    <span className="font-mono">{selectedDetail.account.platformAccountCode}</span>）
+                  </p>
+                  {selectedDetail.url ? (
                     <a
                       href={selectedDetail.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-slate-700 underline"
+                      className="inline-block max-w-full truncate text-xs text-[#c44530] underline"
                     >
-                      {selectedDetail.url}
+                      查看原平台作品链接 ↗
                     </a>
-                  </p>
-                ) : null}
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <Link
+                    href="/tasks"
+                    className="studio-btn-primary px-4 py-2 text-xs"
+                  >
+                    去笔记创作台仿写此篇
+                  </Link>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={startCreateMode}
-                className="shrink-0 text-xs text-slate-500 hover:text-slate-900"
-              >
-                返回人工收录
-              </button>
             </div>
 
-            <form onSubmit={(e) => void handleAppendRevision(e)} className="space-y-3">
+            {feedback ? (
+              <div
+                className={`rounded-xl border px-4 py-2.5 text-xs ${
+                  feedback.kind === "ok"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-rose-200 bg-rose-50 text-rose-800"
+                }`}
+              >
+                {feedback.text}
+              </div>
+            ) : null}
+
+            {/* Append Immutable Revision Form */}
+            <form
+              onSubmit={(e) => void handleAppendRevision(e)}
+              className="space-y-3 rounded-2xl border border-[#e8dfd3] bg-white p-5"
+            >
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-slate-900">
+                <h4 className="text-sm font-semibold text-[#231f1c]">
                   {selectedDetail.bodyFetchStatus === "missing"
-                    ? "补录参考正文（将生成不可变版本 v1）"
-                    : `追加正文新修订版本（当前共 v${selectedDetail.revisionCount}，历史版本不可覆写）`}
-                </h3>
+                    ? "补录参考正文（生成 v1）"
+                    : "追加修订版本（历史版本永久保留）"}
+                </h4>
+                <span className="font-mono text-[11px] text-[#8d8176]">
+                  当前 v{selectedDetail.revisionCount}
+                </span>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700">修订标题</label>
+                <label className="block text-xs font-medium text-[#574d44]">标题</label>
                 <input
                   type="text"
                   required
                   value={revisionForm.title}
                   onChange={(e) => setRevisionForm({ ...revisionForm, title: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+                  className="mt-1 w-full border px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  参考作品正文 *（提交后计算 SHA-256 哈希并不可变归档）
-                </label>
+                <label className="block text-xs font-medium text-[#574d44]">正文内容 *</label>
                 <textarea
                   rows={6}
                   required
                   value={revisionForm.body}
                   onChange={(e) => setRevisionForm({ ...revisionForm, body: e.target.value })}
                   placeholder="粘贴或整理完整参考作品正文..."
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+                  className="mt-1 w-full border px-3.5 py-2.5 text-sm leading-relaxed"
                 />
               </div>
-
-              {feedback ? (
-                <p
-                  className={`rounded border px-3 py-2 text-xs ${
-                    feedback.kind === "ok"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-rose-200 bg-rose-50 text-rose-800"
-                  }`}
-                >
-                  {feedback.text}
-                </p>
-              ) : null}
 
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="studio-btn-primary w-full py-2.5 text-xs disabled:opacity-50"
               >
                 {saving
-                  ? "提交中..."
+                  ? "保存中..."
                   : selectedDetail.bodyFetchStatus === "missing"
                     ? "保存补录正文（生成 v1）"
-                    : "追加不可变新版本"}
+                    : "追加保存新版本"}
               </button>
             </form>
 
-            <div className="space-y-2.5 border-t border-slate-100 pt-4">
-              <h3 className="text-sm font-medium text-slate-900">
-                不可变正文修订历史（共 {selectedDetail.revisions.length} 版）
-              </h3>
+            {/* Revision Timeline */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-semibold tracking-wide text-[#756a5f]">
+                不可变版本时间线（共 {selectedDetail.revisions.length} 版）
+              </h4>
               {selectedDetail.revisions.length === 0 ? (
-                <p className="rounded border border-dashed border-slate-200 p-4 text-xs text-slate-500">
-                  尚无正文版本记录。请在上方补录正文，系统将自动创建 v1 并计算内容哈希。
+                <p className="rounded-2xl border border-dashed border-[#ded5c8] p-5 text-center text-xs text-[#8d8176]">
+                  尚无正文版本记录，在上方补录后自动生成 v1。
                 </p>
               ) : (
-                <ul className="space-y-2.5">
+                <ul className="space-y-3">
                   {selectedDetail.revisions.map((rev) => {
                     const isCurrent = rev.id === selectedDetail.currentRevisionId;
                     return (
                       <li
                         key={rev.id}
-                        className={`rounded-md border p-3 text-xs ${
+                        className={`rounded-2xl border p-4 text-xs ${
                           isCurrent
-                            ? "border-emerald-300 bg-emerald-50/40"
-                            : "border-slate-200 bg-slate-50/40"
+                            ? "border-[#bfe2cf] bg-[#f3fbf6]"
+                            : "border-[#e8dfd3] bg-white"
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
+                          <div className="flex items-center gap-2">
+                            <StudioPill tone={isCurrent ? "emerald" : "ink"}>
                               v{rev.revisionNo}
-                            </span>
-                            <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[11px] text-slate-700">
+                            </StudioPill>
+                            <StudioPill tone="stone">
                               {formatRevisionSourceLabel(rev.source)}
-                            </span>
-                            {isCurrent ? (
-                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800">
-                                当前生效版本
-                              </span>
-                            ) : null}
+                            </StudioPill>
+                            {isCurrent ? <StudioPill tone="emerald">当前生效</StudioPill> : null}
                           </div>
-                          <span className="font-mono text-[11px] text-slate-500">
+                          <span className="font-mono text-[11px] text-[#8d8176]">
                             {new Date(rev.createdAt).toLocaleString("zh-CN")}
                           </span>
                         </div>
-                        <p className="mt-2 font-medium text-slate-800">{rev.title}</p>
-                        <p className="mt-1 whitespace-pre-wrap text-slate-600">{rev.body}</p>
-                        <p className="mt-2 truncate font-mono text-[10px] text-slate-400">
-                          SHA-256: {rev.contentHash}
+                        <p className="mt-2.5 font-semibold text-[#231f1c]">{rev.title}</p>
+                        <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#574d44]">
+                          {rev.body}
                         </p>
                       </li>
                     );
@@ -595,137 +817,8 @@ export function ReferencePostsWorkbench() {
               )}
             </div>
           </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="border-b border-slate-100 pb-3">
-              <h2 className="text-base font-medium text-slate-900">人工收录参考作品</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                可一次性贴入完整正文（自动生成 v1），也可先留空正文占位，后续随时补录。
-              </p>
-            </div>
-
-            {accounts.length === 0 ? (
-              <div className="rounded border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                您当前尚未建立任何来源账号。请先前往{" "}
-                <Link href="/accounts" className="font-medium underline">
-                  账号资料卡
-                </Link>{" "}
-                创建账号后再收录参考作品。
-              </div>
-            ) : (
-              <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-3 text-sm">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">
-                    来源账号 *（系统自动继承账号平台并按同号严格隔离）
-                  </label>
-                  <select
-                    required
-                    value={createForm.accountId}
-                    onChange={(e) => setCreateForm({ ...createForm, accountId: e.target.value })}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-                  >
-                    <option value="">请选择来源账号</option>
-                    {accounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        [{acc.platform === "xhs" ? "小红书" : "抖音"}] {acc.nickname} (号:{" "}
-                        {acc.platformAccountCode})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">作品标题 *</label>
-                  <input
-                    type="text"
-                    required
-                    value={createForm.title}
-                    onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
-                    placeholder="如：贵阳老房卫生间砸墙贴砖施工记录"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700">
-                      平台作品 ID（可选，留空自动生成）
-                    </label>
-                    <input
-                      type="text"
-                      value={createForm.platformPostId}
-                      onChange={(e) =>
-                        setCreateForm({ ...createForm, platformPostId: e.target.value })
-                      }
-                      placeholder="如 note_67a8b9c"
-                      className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700">
-                      原发布时间（北京时间，可选）
-                    </label>
-                    <input
-                      type="datetime-local"
-                      value={createForm.publishedAtLocal}
-                      onChange={(e) =>
-                        setCreateForm({ ...createForm, publishedAtLocal: e.target.value })
-                      }
-                      className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">
-                    原作品链接（可选）
-                  </label>
-                  <input
-                    type="url"
-                    value={createForm.url}
-                    onChange={(e) => setCreateForm({ ...createForm, url: e.target.value })}
-                    placeholder="https://www.xiaohongshu.com/explore/..."
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">
-                    参考作品正文（可选；填写即生成不可变 v1，留空则标记为缺正文待补录）
-                  </label>
-                  <textarea
-                    rows={6}
-                    value={createForm.body}
-                    onChange={(e) => setCreateForm({ ...createForm, body: e.target.value })}
-                    placeholder="可直接粘贴参考文原文；若暂时只有标题/链接，可留空稍后补录。"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-                  />
-                </div>
-
-                {feedback ? (
-                  <p
-                    className={`rounded border px-3 py-2 text-xs ${
-                      feedback.kind === "ok"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "border-rose-200 bg-rose-50 text-rose-800"
-                    }`}
-                  >
-                    {feedback.text}
-                  </p>
-                ) : null}
-
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-                >
-                  {saving ? "收录中..." : "提交人工收录"}
-                </button>
-              </form>
-            )}
-          </div>
         )}
-      </section>
+      </StudioDrawer>
     </div>
   );
 }

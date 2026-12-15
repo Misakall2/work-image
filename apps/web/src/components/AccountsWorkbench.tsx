@@ -22,6 +22,7 @@ import {
 } from "@work-image/shared";
 import Link from "next/link";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useState } from "react";
+import { StudioPill, StudioSegmentTabs } from "./StudioPrimitives";
 
 type WorkbenchTab = "list" | "import" | "backfill" | "manual";
 
@@ -580,31 +581,24 @@ export function AccountsWorkbench() {
       </div>
 
       {/* Mode tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        {(
-          [
-            ["list", `公司账号与发帖名单 (${summary.totalCount})`],
-            ["import", "批量导入 Excel / CSV"],
-            ["backfill", `集中补主页 (${summary.pendingProfileCount})`],
-            ["manual", editingId ? "编辑账号资料卡" : "+ 手工建号"],
-          ] as const
-        ).map(([tabKey, label]) => (
-          <button
-            key={tabKey}
-            type="button"
-            onClick={() => setActiveTab(tabKey)}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-medium ${
-              activeTab === tabKey
-                ? "bg-slate-900 text-white"
-                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-xs text-slate-500">
-          当前运营者：{session.user.username}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <StudioSegmentTabs
+          items={[
+            { id: "list", label: "账号卡片矩阵", count: summary.totalCount },
+            { id: "import", label: "批量导入表格" },
+            { id: "backfill", label: "集中补主页", count: summary.pendingProfileCount },
+            { id: "manual", label: editingId ? "编辑账号资料" : "+ 新建账号" },
+          ]}
+          active={activeTab}
+          onChange={setActiveTab}
+        />
+        <button
+          type="button"
+          onClick={startCreate}
+          className="studio-btn-primary px-4 py-2 text-xs"
+        >
+          + 新增账号资料卡
+        </button>
       </div>
 
       {/* TAB 1: Company Account List + Fixed Posting List Batch Selection */}
@@ -669,95 +663,120 @@ export function AccountsWorkbench() {
             </p>
           ) : null}
 
-          <div className="rounded-lg border border-slate-200 bg-white">
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 text-xs text-slate-500">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#756a5f]">
               <span>
-                显示 {accounts.length} / 共 {total} 个账号（同昵称严格按文本平台账号号区分；重导名单自动保留发帖勾选）
+                共展示 <strong className="text-[#231f1c]">{accounts.length}</strong> / {total}{" "}
+                个账号 · 勾选卡片即可纳入「我的固定发帖名单」
               </span>
-              <button
-                type="button"
-                onClick={startCreate}
-                className="font-medium text-slate-700 hover:text-slate-900"
-              >
-                + 手工新建
-              </button>
             </div>
 
             {listLoading ? (
-              <p className="p-6 text-sm text-slate-500">加载中...</p>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="studio-card h-40 animate-pulse bg-[#f4efe8]" />
+                ))}
+              </div>
             ) : accounts.length === 0 ? (
-              <p className="p-6 text-sm text-slate-500">
-                暂无匹配账号。可通过「批量导入 Excel / CSV」导入公司 50 个账号，或手工新建账号资料卡。
-              </p>
+              <div className="studio-card p-10 text-center">
+                <p className="text-sm font-medium text-[#231f1c]">暂无匹配账号</p>
+                <p className="mt-1 text-xs text-[#756a5f]">
+                  可通过「批量导入表格」一次性导入公司全部账号，或点击右上角手工新建资料卡。
+                </p>
+              </div>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {accounts.map((acc) => {
                   const checked = selectedPostingIds.has(acc.id);
+                  const initial = acc.nickname.slice(0, 1);
                   return (
-                    <li
+                    <article
                       key={acc.id}
-                      className="flex items-start justify-between gap-4 px-4 py-3 hover:bg-slate-50/70"
+                      className={`studio-card studio-card-hover flex flex-col justify-between p-5 transition ${
+                        checked ? "ring-2 ring-[#e0533c]/40" : ""
+                      }`}
                     >
-                      <div className="flex min-w-0 items-start gap-3">
-                        <input
-                          type="checkbox"
-                          className="mt-1"
-                          checked={checked}
-                          aria-label={`勾选 ${acc.nickname} (${acc.platformAccountCode}) 为我的发帖账号`}
-                          onChange={(e) => {
-                            const next = new Set(selectedPostingIds);
-                            if (e.target.checked) next.add(acc.id);
-                            else next.delete(acc.id);
-                            setSelectedPostingIds(next);
-                          }}
-                        />
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
-                              {acc.platform === "xhs" ? "小红书" : "抖音"}
-                            </span>
-                            <span className="font-medium text-slate-900">{acc.nickname}</span>
-                            <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-700">
-                              号: {acc.platformAccountCode}
-                            </span>
-                            {acc.isMyPostingAccount ? (
-                              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                                我的发帖号
-                              </span>
-                            ) : null}
+                      <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
                             <span
-                              className={`rounded px-1.5 py-0.5 text-[11px] ${
-                                acc.profileBindStatus === "bound"
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-amber-50 text-amber-800"
+                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-semibold text-white shadow-xs ${
+                                acc.platform === "xhs"
+                                  ? "bg-gradient-to-br from-[#e8644c] to-[#c9432d]"
+                                  : "bg-gradient-to-br from-[#3b3530] to-[#1e1a17]"
                               }`}
                             >
-                              {acc.profileBindStatus === "bound" ? "已绑主页" : "待补主页"}
+                              {initial}
                             </span>
+                            <div className="min-w-0">
+                              <h3 className="truncate text-[15px] font-semibold text-[#231f1c]">
+                                {acc.nickname}
+                              </h3>
+                              <p className="mt-0.5 font-mono text-[11px] text-[#8d8176]">
+                                {acc.platform === "xhs" ? "小红书" : "抖音"} ·{" "}
+                                {acc.platformAccountCode}
+                              </p>
+                            </div>
                           </div>
-                          <p className="text-xs text-slate-600">
-                            {[acc.city, acc.tradeRole, acc.publicTitle, acc.serviceArea]
-                              .filter(Boolean)
-                              .join(" · ") || "尚未补充城市、工种与服务区域"}
-                          </p>
-                          {acc.profileUrl ? (
-                            <p className="truncate font-mono text-[11px] text-slate-500">
-                              {acc.profileUrl}
-                            </p>
+
+                          <label
+                            title="勾选纳入我的固定发帖名单"
+                            className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#e6ddd0] bg-[#faf7f2] px-2.5 py-1 text-[11px] font-medium text-[#574d44]"
+                          >
+                            <input
+                              type="checkbox"
+                              className="accent-[#e0533c]"
+                              checked={checked}
+                              aria-label={`勾选 ${acc.nickname} (${acc.platformAccountCode}) 为我的发帖账号`}
+                              onChange={(e) => {
+                                const next = new Set(selectedPostingIds);
+                                if (e.target.checked) next.add(acc.id);
+                                else next.delete(acc.id);
+                                setSelectedPostingIds(next);
+                              }}
+                            />
+                            发帖
+                          </label>
+                        </div>
+
+                        <div className="mt-3.5 flex flex-wrap gap-1.5">
+                          <StudioPill
+                            tone={acc.profileBindStatus === "bound" ? "emerald" : "amber"}
+                          >
+                            {acc.profileBindStatus === "bound" ? "已绑主页" : "待补主页"}
+                          </StudioPill>
+                          {acc.isMyPostingAccount ? (
+                            <StudioPill tone="coral">固定发帖号</StudioPill>
+                          ) : null}
+                          {acc.city ? <StudioPill tone="stone">{acc.city}</StudioPill> : null}
+                          {acc.tradeRole ? (
+                            <StudioPill tone="stone">{acc.tradeRole}</StudioPill>
                           ) : null}
                         </div>
+
+                        <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#6b6158]">
+                          {[acc.publicTitle, acc.serviceArea, acc.defaultTone]
+                            .filter(Boolean)
+                            .join(" · ") || "点击下方「编辑资料」补充人设风格与服务区域"}
+                        </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(acc)}
-                        className="shrink-0 rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-white"
-                      >
-                        编辑资料
-                      </button>
-                    </li>
+
+                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#f0e9df] pt-3">
+                        <span className="truncate font-mono text-[10.5px] text-[#9a8e82]">
+                          {acc.profileUrl ? "已绑定主页链接" : "待补主页链接"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(acc)}
+                          className="studio-btn-secondary shrink-0 px-3 py-1.5 text-xs"
+                        >
+                          编辑资料
+                        </button>
+                      </div>
+                    </article>
                   );
                 })}
-              </ul>
+              </div>
             )}
           </div>
         </section>

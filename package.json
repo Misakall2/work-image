@@ -56,6 +56,7 @@
     "db:reset": "pnpm --filter @work-image/db reset",
     "db:migrate:test": "pnpm --filter @work-image/db migrate:test",
     "db:seed:operator": "pnpm --filter @work-image/db seed:operator",
+    "db:seed:demo": "pnpm --filter @work-image/api exec tsx ../../scripts/seed-demo-studio.ts",
     "db:generate": "pnpm --filter @work-image/db generate"
   },
   "devDependencies": {

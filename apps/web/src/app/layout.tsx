@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { StudioShell } from "../components/StudioShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "装修账号内容工作台",
-  description: "单人多端装修内容运营工作台工程底座（P1A-02）",
+  title: "匠图工坊 · 装修账号内容工作台",
+  description: "面向装修多账号运营的内容巡查、选题创作、报价配图与多手机交付工作台",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">{children}</body>
+      <body className="min-h-screen bg-[#f7f4ef] text-[#231f1c] antialiased">
+        <StudioShell>{children}</StudioShell>
+      </body>
     </html>
   );
 }
